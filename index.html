@@ -619,19 +619,20 @@
     pushTimer = setTimeout(pushCloud, 1200);
   }
 
-  async function fetchRemoteFile() {
-    const headers = ghHeaders(isAdmin);
-    if (lastEtag && !(isAdmin && dirty)) headers['If-None-Match'] = lastEtag;
-    const url = API_DATA_URL + '?ref=' + CLOUD.branch;
-    const res = await fetch(url, { headers, cache: 'no-store' });
-    if (res.status === 304) return { notModified: true };
-    if (res.ok) {
-      lastEtag = res.headers.get('ETag') || null;
-      const meta = await res.json();
-      const obj = JSON.parse(b64DecodeUnicode(meta.content || ''));
-      return { sha: meta.sha, data: obj };
+  let cloudFileSha = null;
+  const RAW_DATA_URL = `https://raw.githubusercontent.com/${CLOUD.owner}/${CLOUD.repo}/${CLOUD.branch}/${CLOUD.path}`;
+
+  async function readCloudData() {
+    const primary = location.protocol.startsWith('http') ? './data.json' : RAW_DATA_URL;
+    try {
+      const res = await fetch(primary + '?ts=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } catch (e) {
+      const res2 = await fetch(RAW_DATA_URL + '?ts=' + Date.now(), { cache: 'no-store' });
+      if (!res2.ok) throw new Error('云端读取失败');
+      return await res2.json();
     }
-    throw new Error('HTTP ' + res.status);
   }
 
   async function pullCloud(force) {
@@ -640,28 +641,12 @@
       return;
     }
     try {
-      const r = await fetchRemoteFile();
-      if (r.notModified) {
-        setSyncStatus('☁️ 已是最新 ' + fmtTime(Date.now(), true), '#34d399');
-        return;
-      }
-      if (isAdmin && dirty) {
-        schedulePush();
-        return;
-      }
-      const applied = applyCloudPayload(r.data);
-      setSyncStatus('☁️ 已连接云端 · 更新于 ' + fmtTime(state.sharedUpdatedAt || Date.now(), true), '#34d399');
-      if (applied && force) toast('已拉取线上最新盘口');
+      const obj = await readCloudData();
+      if (isAdmin && dirty) { schedulePush(); return; }
+      applyCloudPayload(obj);
+      setSyncStatus('☁️ 自动同步中 · 更新于 ' + fmtTime(state.sharedUpdatedAt || Date.now(), true), '#34d399');
+      if (force) toast('已拉取线上最新盘口');
     } catch (e) {
-      try {
-        const res = await fetch('./data.json?ts=' + Date.now(), { cache: 'no-store' });
-        if (res.ok) {
-          const obj = await res.json();
-          if (!(isAdmin && dirty)) applyCloudPayload(obj);
-          setSyncStatus('☁️ 已同步（Pages 通道）', '#34d399');
-          return;
-        }
-      } catch (e2) {}
       setSyncStatus('⚠ 云端连接失败（点我重试）', '#fb7185');
     }
   }
@@ -672,12 +657,14 @@
     pushing = true;
     setSyncStatus('🔄 正在发布到 GitHub…', '#60a5fa');
     try {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const headRes = await fetch(API_DATA_URL + '?ref=' + CLOUD.branch + '&ts=' + Date.now(), {
-          headers: ghHeaders(true), cache: 'no-store'
-        });
-        if (!headRes.ok) throw new Error('读取线上文件失败 HTTP ' + headRes.status + (headRes.status === 401 || headRes.status === 403 ? '（Token 无效或无写权限）' : ''));
-        const headMeta = await headRes.json();
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (!cloudFileSha) {
+          const headRes = await fetch(API_DATA_URL + '?ref=' + CLOUD.branch, {
+            headers: ghHeaders(true), cache: 'no-store'
+          });
+          if (!headRes.ok) throw new Error('读取线上文件失败 HTTP ' + headRes.status + (headRes.status === 401 || headRes.status === 403 ? '（Token 无效或无写权限）' : ''));
+          cloudFileSha = (await headRes.json()).sha;
+        }
         const payload = cloudPayload();
         const putRes = await fetch(API_DATA_URL, {
           method: 'PUT',
@@ -685,21 +672,26 @@
           body: JSON.stringify({
             message: `update mvp board rev ${payload.rev}`,
             content: b64EncodeUnicode(JSON.stringify(payload)),
-            sha: headMeta.sha,
+            sha: cloudFileSha,
             branch: CLOUD.branch
           })
         });
-        if (putRes.status === 409 || putRes.status === 422) { await new Promise(r => setTimeout(r, 800)); continue; }
+        if (putRes.status === 409 || putRes.status === 422) {
+          cloudFileSha = null;
+          await new Promise(r => setTimeout(r, 700));
+          continue;
+        }
         if (!putRes.ok) {
           const txt = await putRes.text();
           throw new Error('写入失败 HTTP ' + putRes.status + ' ' + txt.slice(0, 100));
         }
+        const jr = await putRes.json();
+        cloudFileSha = (jr.content && jr.content.sha) || null;
         state.rev = payload.rev;
         state.sharedUpdatedAt = payload.updatedAt;
-        lastEtag = null;
         saveLocal();
         dirty = false;
-        setSyncStatus('☁️ 已发布线上 ' + fmtTime(Date.now(), true), '#34d399');
+        setSyncStatus('☁️ 已发布线上（访客约30秒同步）', '#34d399');
         break;
       }
       if (dirty) throw new Error('提交冲突，请再点一次同步');
@@ -784,7 +776,7 @@
     document.getElementById('btnAdminAuth').className = isAdmin ? 'btn btn-sm btn-green' : 'btn btn-sm btn-gold';
     document.getElementById('roleHint').innerHTML = isAdmin
       ? '当前为<b style="color:var(--green)">庄台模式</b>：改赔率、加减 MVP、本轮开奖后约 1～3 秒自动发布到线上，所有访客自动同步。'
-      : '线上共享实时榜：庄家更新后页面会自动刷新。你也可以本地试算或点「下注」生成口令发群。';
+      : '线上共享实时榜：每 12 秒自动检查更新（庄家修改后约 30～40 秒同步到所有人）。可本地试算或点「下注」生成口令发群。';
     document.getElementById('drawAdminNote').textContent = isAdmin ? '开奖后云端 MVP 榜同步更新。' : '（未登录庄台时只改你自己屏幕，不影响线上。）';
     if (!dirty) document.getElementById('syncStatusBtn').textContent = syncStateText;
   }
@@ -1391,7 +1383,7 @@
           fetch(API_DATA_URL + '?ref=' + CLOUD.branch, { headers: ghHeaders(true) }).then(async r => {
             if (!r.ok) throw new Error('Token 验证失败 HTTP ' + r.status);
             try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
-            isAdmin = true; dirty = false; lastEtag = null;
+            isAdmin = true; dirty = false; cloudFileSha = null;
             setSyncStatus('☁️ 庄台已登录', '#34d399');
             render();
             toast('庄台登录成功！现在你的修改会自动发布线上');
@@ -1419,13 +1411,13 @@
   document.getElementById('syncStatusBtn').addEventListener('click', () => { if (isAdmin && dirty) pushCloud(); else pullCloud(true); });
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullCloud(false); });
+  document.addEventListener('visibilitychange', () => { pullCloud(false); });
 
   saveLocal();
   render();
   pullCloud(true);
   if (isAdmin) setSyncStatus('☁️ 庄台模式已连接', '#34d399');
-  setInterval(() => { if (!document.hidden) pullCloud(false); }, 15000);
+  setInterval(() => { pullCloud(false); }, 12000);
 })();
 </script>
 </body>
