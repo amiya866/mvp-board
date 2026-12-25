@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="赛季 MVP 赔率竞猜榜与开盘系统，实时共享盘口与 MVP 次数。">
+<title>赛季 MVP 竞猜榜 · 实时开盘系统</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --card: #142036;
+    --card-2: #192842;
+    --line: rgba(148, 163, 184, 0.16);
+    --line-strong: rgba(148, 163, 184, 0.3);
+    --text: #e8eef8;
+    --muted: #93a4bd;
+    --gold: #f6c453;
+    --gold-soft: rgba(246, 196, 83, 0.14);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --red: #fb7185;
+    --red-soft: rgba(251, 113, 133, 0.14);
+    --blue: #60a5fa;
+    --blue-soft: rgba(96, 165, 250, 0.14);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 80% -10%, rgba(96,165,250,.12), transparent 60%),
+                radial-gradient(900px 500px at 0% 0%, rgba(246,196,83,.1), transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 22px 48px; }
+
+  header.topbar {
+    position: sticky; top: 0; z-index: 30;
+    backdrop-filter: blur(14px);
+    background: rgba(11, 18, 32, 0.88);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1360px; margin: 0 auto; padding: 13px 22px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, #f6c453, #d97706);
+    display: grid; place-items: center; color: #1a1305; font-weight: 900; font-size: 21px;
+    box-shadow: 0 6px 20px rgba(246,196,83,.28);
+  }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: .5px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .btn {
+    border: 1px solid var(--line-strong); background: var(--card-2); color: var(--text);
+    border-radius: 10px; padding: 8px 13px; font-size: 13px; transition: .15s;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn:hover { border-color: rgba(246,196,83,.5); background: #213352; }
+  .btn-gold { background: linear-gradient(135deg, #f6c453, #e5a823); color: #1b1404; border: none; font-weight: 700; }
+  .btn-gold:hover { filter: brightness(1.06); background: linear-gradient(135deg, #f6c453, #e5a823); }
+  .btn-green { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,.35); font-weight: 600; }
+  .btn-green:hover { background: rgba(52,211,153,.22); }
+  .btn-red { background: var(--red-soft); color: var(--red); border-color: rgba(251,113,133,.3); }
+  .btn-red:hover { background: rgba(251,113,133,.22); }
+  .btn-ghost { background: transparent; }
+  .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+
+  nav.anchors { display: flex; gap: 16px; font-size: 13px; }
+  nav.anchors a { color: var(--muted); text-decoration: none; }
+  nav.anchors a:hover { color: var(--gold); }
+
+  .hero { padding: 22px 0 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  .hero h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; }
+  .hero .sub { color: var(--muted); font-size: 13px; }
+  .save-badge { font-size: 12px; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
+
+  .notice-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: linear-gradient(90deg, rgba(246,196,83,.13), rgba(246,196,83,.04));
+    border: 1px solid rgba(246,196,83,.28); border-left: 4px solid var(--gold);
+    border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px;
+  }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 12px 0 22px; }
+  .kpi {
+    background: linear-gradient(160deg, var(--card-2), var(--card));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px;
+  }
+  .kpi .label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .kpi .value { font-size: 26px; font-weight: 800; margin-top: 8px; letter-spacing: .3px; }
+  .kpi .foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+  .tag-green { background: var(--green-soft); color: var(--green); }
+  .tag-gold { background: var(--gold-soft); color: var(--gold); }
+  .tag-red { background: var(--red-soft); color: var(--red); }
+  .tag-blue { background: var(--blue-soft); color: var(--blue); }
+
+  .section { margin-top: 26px; scroll-margin-top: 86px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .sec-head h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .sec-head h3::before { content: ""; width: 4px; height: 18px; border-radius: 3px; background: var(--gold); }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, input[type="text"], input[type="number"], textarea {
+    background: #0e182b; color: var(--text); border: 1px solid var(--line-strong);
+    border-radius: 10px; padding: 8px 11px; font-size: 13px; outline: none;
+  }
+  textarea { resize: vertical; min-height: 90px; width: 100%; }
+  select:focus, input:focus, textarea:focus { border-color: var(--gold); }
+
+  .grid-players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .pcard {
+    position: relative; background: linear-gradient(165deg, var(--card-2), var(--card));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+    transition: transform .15s, border-color .15s; overflow: hidden;
+  }
+  .pcard:hover { transform: translateY(-2px); border-color: rgba(246,196,83,.38); }
+  .pcard.leader { border-color: rgba(246,196,83,.55); box-shadow: 0 0 0 1px rgba(246,196,83,.15) inset; }
+  .pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rank-pill { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 8px; background: rgba(148,163,184,.12); color: var(--muted); }
+  .rank-1 { background: var(--gold-soft); color: var(--gold); }
+  .rank-2 { background: rgba(203,213,225,.15); color: #cbd5e1; }
+  .rank-3 { background: rgba(217,119,6,.16); color: #f59e0b; }
+  .pcard-tools { display: flex; gap: 4px; }
+  .icon-btn {
+    border: none; background: rgba(148,163,184,.1); color: var(--muted);
+    width: 26px; height: 26px; border-radius: 7px; font-size: 13px; display: grid; place-items: center;
+  }
+  .icon-btn:hover { background: rgba(148,163,184,.22); color: var(--text); }
+
+  .pname-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .avatar { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 16px; flex-shrink: 0; }
+  .pname { font-size: 19px; font-weight: 800; }
+  .pmeta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .odds-box {
+    margin-top: 14px; background: rgba(11,18,32,.65); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .odds-left { flex: 1; min-width: 0; }
+  .odds-caption { font-size: 11px; color: var(--muted); }
+  .odds-input {
+    width: 108px !important; font-size: 28px !important; font-weight: 800 !important;
+    color: var(--gold) !important; background: transparent !important; border: none !important;
+    padding: 0 !important; margin-top: 2px;
+  }
+  .odds-input:focus { outline: none; box-shadow: none; border-bottom: 2px solid var(--gold) !important; border-radius: 0 !important; }
+  .odds-steps { display: flex; flex-direction: column; gap: 4px; }
+  .odds-steps button {
+    width: 28px; height: 22px; border-radius: 6px; border: 1px solid var(--line-strong);
+    background: var(--card-2); color: var(--text); font-size: 12px; line-height: 1; font-weight: 700;
+  }
+  .odds-steps button:hover { border-color: var(--gold); color: var(--gold); }
+
+  .mvp-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 8px; }
+  .mvp-label { font-size: 12px; color: var(--muted); }
+  .mvp-label b { color: var(--text); font-size: 16px; margin: 0 4px; }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button {
+    width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line-strong);
+    background: var(--card-2); color: var(--text); font-weight: 800; font-size: 15px;
+  }
+  .stepper button:hover { border-color: var(--gold); color: var(--gold); }
+  .mvp-bar { height: 4px; background: rgba(148,163,184,.12); border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .mvp-bar span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #f6c453, #fb923c); transition: width .25s; }
+
+  .pcard-actions { display: flex; gap: 6px; margin-top: 12px; }
+  .pcard-actions .btn { flex: 1; justify-content: center; }
+
+  .two-col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+  .panel { background: linear-gradient(165deg, var(--card-2), var(--card)); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .panel h4 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input, .field select { width: 100%; }
+  .range-row { display: flex; align-items: center; gap: 12px; }
+  input[type="range"] { flex: 1; accent-color: var(--gold); }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.65; margin-top: 10px; }
+  .bet-preview {
+    margin-top: 12px; background: rgba(11,18,32,.55); border: 1px dashed var(--line-strong);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .bet-preview b { color: var(--gold); }
+
+  .log-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+  .log-item { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; background: rgba(11,18,32,.45); }
+
+  .settle-box { margin-top: 14px; border: 1px solid rgba(246,196,83,.25); background: rgba(246,196,83,.05); border-radius: 12px; padding: 14px; }
+
+  .filter-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line-strong); background: transparent; color: var(--muted); padding: 5px 11px; border-radius: 99px; font-size: 12px; }
+  .chip.active { background: var(--gold-soft); color: var(--gold); border-color: rgba(246,196,83,.45); font-weight: 700; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 780px; }
+  th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: rgba(11,18,32,.4); }
+  tr:last-child td { border-bottom: none; }
+  .empty { text-align: center; padding: 36px 12px !important; color: var(--muted); }
+
+  details.acc { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: rgba(11,18,32,.35); }
+  details.acc summary { cursor: pointer; font-size: 13px; color: var(--gold); font-weight: 600; }
+
+  footer { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+
+  .modal-mask { position: fixed; inset: 0; background: rgba(3, 7, 18, 0.72); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: center; justify-content: center; padding: 18px; }
+  .modal-mask.show { display: flex; }
+  .modal { background: #16233b; border: 1px solid var(--line-strong); border-radius: 18px; width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto; padding: 22px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+  .modal h3 { margin: 0 0 14px; font-size: 18px; }
+  .modal-body { font-size: 14px; line-height: 1.7; color: #d3dceb; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+
+  .toast-wrap { position: fixed; right: 20px; bottom: 20px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+  .toast { background: #1d2e4d; border: 1px solid rgba(246,196,83,.4); color: var(--text); padding: 11px 16px; border-radius: 12px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.35); animation: pop .2s ease-out; max-width: 340px; }
+  @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  .preview-table { width: 100%; min-width: 0; font-size: 12px; margin-top: 8px; }
+  .preview-table th, .preview-table td { padding: 7px 8px; }
+
+  @media (max-width: 1100px) {
+    .grid-players { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 12px 36px; }
+    .topbar-inner { padding: 11px 12px; }
+    nav.anchors { display: none; }
+    .grid-players { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .pcard { padding: 12px; }
+    .odds-input { width: 78px !important; font-size: 24px !important; }
+    .pcard-actions { flex-direction: column; }
+    .hero h2 { font-size: 21px; }
+    .field-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 430px) {
+    .grid-players { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-icon">🏆</div>
+      <div>
+        <h1>赛季 MVP 竞猜榜 · 开盘系统</h1>
+        <p>实时共享赔率榜 / 庄台开盘 / 积分竞猜结算</p>
+      </div>
+    </div>
+    <nav class="anchors">
+      <a href="#board">赔率榜</a>
+      <a href="#bookmaker">开盘控制台</a>
+      <a href="#bet">下注与开奖</a>
+      <a href="#ledger">注单流水</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn btn-sm" id="syncStatusBtn" title="点击立即刷新或重试同步">☁️ 连接云端中…</button>
+      <button class="btn btn-sm btn-gold" id="btnAdminAuth">庄台登录</button>
+      <button class="btn btn-sm" id="btnCopyBoard">📋 复制榜单</button>
+      <button class="btn btn-sm" id="btnExportJson" title="备份本机注单与设置">备份</button>
+      <button class="btn btn-sm" id="btnImportJson">恢复</button>
+      <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h2>当前赛季赔率榜</h2>
+      <div class="sub" id="roleHint">正在连接线上共享数据…</div>
+    </div>
+    <div class="save-badge"><span class="dot"></span><span id="saveTime">数据加载中</span></div>
+  </div>
+
+  <div class="notice-bar">
+    <div>📢 <span id="noticeText">加载中…</span></div>
+    <button class="btn btn-sm btn-ghost" id="btnEditNotice" style="display:none">编辑公告</button>
+  </div>
+
+  <div class="kpis" id="kpiRow"></div>
+
+  <section class="section" id="board">
+    <div class="sec-head">
+      <h3>选手赔率与 MVP 榜</h3>
+      <div class="toolbar">
+        <select id="sortSelect" title="排序方式">
+          <option value="default">默认顺序</option>
+          <option value="odds">按赔率（热门在前）</option>
+          <option value="mvp">按 MVP 次数（多的在前）</option>
+        </select>
+        <button class="btn" id="btnAddPlayer">＋ 新增选手</button>
+        <button class="btn btn-gold" id="btnQuickOpen">⚡ 自动开盘建议</button>
+      </div>
+    </div>
+    <div class="grid-players" id="playerGrid"></div>
+  </section>
+
+  <section class="section" id="bookmaker">
+    <div class="sec-head"><h3>开盘控制台</h3></div>
+    <div class="two-col">
+      <div class="panel">
+        <h4>赔率与盘口设置</h4>
+        <div class="field-grid">
+          <div class="field">
+            <label>筹码单位名称（如：积分 / 元 / 鸡腿）</label>
+            <input type="text" id="unitInput" maxlength="8">
+          </div>
+          <div class="field">
+            <label>赔率结算口径</label>
+            <select id="oddsModeSelect">
+              <option value="decimal">小数赔率（派彩 = 本金 × 赔率，含本金）</option>
+              <option value="net">净赔率（派彩 = 本金 × (1 + 赔率)，1赔N）</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label>自动开盘目标水位（总隐含概率）：<b id="overroundLabel" style="color:var(--gold)">110%</b></label>
+            <div class="range-row">
+              <input type="range" id="overroundRange" min="100" max="200" step="1" value="110">
+              <span style="font-size:12px;color:var(--muted)" id="overroundCurText"></span>
+            </div>
+          </div>
+          <div class="field">
+            <label>MVP 权重系数（每多 1 次 MVP 增加的权重）</label>
+            <input type="number" id="mvpWeightInput" step="0.1" min="0" max="50">
+          </div>
+          <div class="field">
+            <label>赔率取整精度</label>
+            <select id="roundStepSelect">
+              <option value="0.05">0.05（精细）</option>
+              <option value="0.1">0.10（常规）</option>
+              <option value="0.25">0.25</option>
+            </select>
+          </div>
+        </div>
+        <div class="hint" id="bookmakerHint">自动开盘以当前赔率为基础盘，按 MVP 次数做边际修正并匹配目标水位，预览确认后才会采用。</div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn-gold" id="btnPreviewModel">⚡ 生成自动开盘预览</button>
+          <button class="btn" id="btnPullCloud">🔄 拉取线上最新盘口</button>
+          <button class="btn btn-red btn-ghost" id="btnResetBoard">重置为初始盘面</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h4><span>本机操作与变动记录</span><span class="tag tag-blue">最近 30 条</span></h4>
+        <div class="log-list" id="logList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="bet">
+    <div class="sec-head"><h3>下注与本轮开奖</h3></div>
+    <div class="two-col">
+      <div class="panel">
+        <h4>登记一笔竞猜注单</h4>
+        <div class="field-grid">
+          <div class="field">
+            <label>下注人昵称</label>
+            <input type="text" id="betBettor" list="bettorDatalist" placeholder="输入下注人名字">
+            <datalist id="bettorDatalist"></datalist>
+          </div>
+          <div class="field">
+            <label>押注选手（拿 MVP）</label>
+            <select id="betPlayer"></select>
+          </div>
+          <div class="field">
+            <label>下注金额</label>
+            <input type="number" id="betStake" min="0.01" step="1" value="10">
+          </div>
+          <div class="field">
+            <label>锁定赔率（默认取当前赔率，可改）</label>
+            <input type="number" id="betOdds" min="1.01" step="0.05">
+          </div>
+        </div>
+        <div class="bet-preview" id="betPreview"></div>
+        <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-gold" id="btnPlaceBet">✔ 记下这笔注单</button>
+            <button class="btn btn-green" id="btnCopyBetSlip" title="生成下注文字复制，可粘贴到微信群发给庄">📋 复制下注口令发群</button>
+          </div>
+          <span style="font-size:12px;color:var(--muted)">注单存在本机浏览器；口令可直接粘贴发群</span>
+        </div>
+
+        <details class="acc">
+          <summary>⚡ 批量粘贴下注口令快速记账（适合整理群消息）</summary>
+          <div style="margin-top:10px">
+            <textarea id="batchText" placeholder="每行一条，支持：&#10;阿明 昊哥 20&#10;小王 押 康康 30分&#10;老李 肖哥 50 @4.5"></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
+              <span style="font-size:12px;color:var(--muted)">不写 @赔率 时自动取该选手当前赔率锁价</span>
+              <button class="btn btn-gold btn-sm" id="btnBatchImport">批量导入注单</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="panel">
+        <h4>本轮 MVP 开奖台</h4>
+        <p class="hint" style="margin-top:0">本轮比赛 MVP 揭晓后，选择得主一键开奖：自动给得主 <b>MVP 次数 +1</b>（可勾选关闭），并结算本机所有「待开奖」注单。<span id="drawAdminNote"></span></p>
+        <div class="settle-box">
+          <div class="field">
+            <label>本轮 MVP 得主</label>
+            <select id="drawWinner"></select>
+          </div>
+          <div class="field" style="margin-top:10px;flex-direction:row;align-items:center;gap:8px">
+            <input type="checkbox" id="drawAddMvp" checked style="width:auto;accent-color:var(--gold)">
+            <label for="drawAddMvp" style="color:var(--text);font-size:13px">同时给该选手本赛季 MVP 次数 +1</label>
+          </div>
+          <div id="drawSummary" style="font-size:13px;margin-top:12px;line-height:1.7;color:#d3dceb"></div>
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-green" id="btnDrawSettle" style="font-size:14px;padding:10px 16px">🎉 开奖并结算待结注单</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="ledger">
+    <div class="sec-head">
+      <h3>本机注单流水与盈亏</h3>
+      <div class="toolbar">
+        <div class="filter-chips" id="betFilters">
+          <button class="chip active" data-f="all">全部</button>
+          <button class="chip" data-f="pending">待开奖</button>
+          <button class="chip" data-f="won">已中奖</button>
+          <button class="chip" data-f="lost">未中奖</button>
+          <button class="chip" data-f="void">已撤单</button>
+        </div>
+        <input type="text" id="betSearch" placeholder="搜下注人/选手" style="width:150px">
+        <button class="btn btn-sm" id="btnExportCsv">导出 CSV</button>
+      </div>
+    </div>
+    <div class="bet-preview" id="ledgerSummary" style="margin-bottom:12px;border-style:solid"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>时间</th><th>下注人</th><th>押注选手</th><th>金额</th><th>锁定赔率</th><th>押中派彩</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody id="betTbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>🎲 好友娱乐竞猜 · 积分仅供娱乐，不涉及现金交易。榜单数据云端共享，个人注单保存在各自浏览器本机。</span>
+    <span id="footerCount"></span>
+  </footer>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
+  </div>
+</div>
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+(function () {
+  const CLOUD = { owner: 'amiya866', repo: 'mvp-board', branch: 'main', path: 'data.json' };
+  const API_DATA_URL = `https://api.github.com/repos/${CLOUD.owner}/${CLOUD.repo}/contents/${CLOUD.path}`;
+  const LOCAL_KEY = 'season_mvp_odds_board_local_v2';
+  const TOKEN_KEY = 'mvp_board_gh_token_v1';
+  const PALETTE = [
+    ['#f6c453', 'rgba(246,196,83,.16)'], ['#60a5fa', 'rgba(96,165,250,.16)'],
+    ['#34d399', 'rgba(52,211,153,.16)'], ['#f472b6', 'rgba(244,114,182,.16)'],
+    ['#a78bfa', 'rgba(167,139,250,.16)'], ['#fb923c', 'rgba(251,146,60,.16)'],
+    ['#2dd4bf', 'rgba(45,212,191,.16)'], ['#f87171', 'rgba(248,113,113,.16)'],
+    ['#c084fc', 'rgba(192,132,252,.16)'], ['#4ade80', 'rgba(74,222,128,.16)']
+  ];
+  const SHARED_FIELDS = ['players', 'notice', 'unit', 'oddsMode', 'overround', 'mvpWeight', 'roundStep', 'nextPlayerSeq', 'rev', 'sharedUpdatedAt'];
+
+  const DEFAULT_STATE = () => ({
+    version: 1,
+    rev: 0,
+    sharedUpdatedAt: 0,
+    notice: '赛季竞猜开盘中：看好谁趁早锁价，赔率随盘面浮动（好友娱乐积分，不涉及现金）。',
+    unit: '积分',
+    oddsMode: 'decimal',
+    overround: 110,
+    mvpWeight: 0.8,
+    roundStep: 0.05,
+    sortMode: 'default',
+    nextPlayerSeq: 9,
+    players: [
+      { id: 'p1', name: '天神', odds: 1.3, mvp: 1 },
+      { id: 'p2', name: '昊哥', odds: 1.8, mvp: 0 },
+      { id: 'p3', name: '一平', odds: 1.9, mvp: 0 },
+      { id: 'p4', name: '康康', odds: 2.1, mvp: 0 },
+      { id: 'p5', name: '嘉炜', odds: 4.5, mvp: 0 },
+      { id: 'p6', name: '韩少', odds: 4.5, mvp: 0 },
+      { id: 'p7', name: '钱少', odds: 4.5, mvp: 0 },
+      { id: 'p8', name: '肖哥', odds: 4.5, mvp: 0 }
+    ],
+    bets: [],
+    logs: [],
+    bettors: []
+  });
+
+  let state = loadLocalState();
+  let adminToken = localStorage.getItem(TOKEN_KEY) || '';
+  let isAdmin = !!adminToken;
+  let dirty = false;
+  let pushing = false;
+  let pushTimer = null;
+  let lastEtag = null;
+  let syncStateText = '☁️ 连接云端中…';
+  let betFilter = 'all';
+
+  function initHashToken() {
+    if (location.hash.startsWith('#token=')) {
+      const t = decodeURIComponent(location.hash.slice(7)).trim();
+      if (t) {
+        adminToken = t;
+        isAdmin = true;
+        try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+      }
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+  initHashToken();
+
+  function loadLocalState() {
+    const base = DEFAULT_STATE();
+    try {
+      const raw = localStorage.getItem(LOCAL_KEY);
+      if (!raw) return base;
+      const s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.players) || !s.players.length) return base;
+      s.bets = Array.isArray(s.bets) ? s.bets : [];
+      s.logs = Array.isArray(s.logs) ? s.logs : [];
+      s.bettors = Array.isArray(s.bettors) ? s.bettors : [];
+      return Object.assign(base, s);
+    } catch (e) { return base; }
+  }
+
+  function saveLocal() {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
+    document.getElementById('saveTime').textContent = '本机缓存 ' + fmtTime(Date.now(), true);
+  }
+
+  function cloudPayload() {
+    const out = { version: 1 };
+    SHARED_FIELDS.forEach(k => { if (k !== 'rev' && k !== 'sharedUpdatedAt') out[k] = state[k]; });
+    out.rev = (state.rev || 0) + 1;
+    out.updatedAt = Date.now();
+    out.sharedUpdatedAt = out.updatedAt;
+    return out;
+  }
+
+  function applyCloudPayload(c) {
+    if (!c || !Array.isArray(c.players) || !c.players.length) return false;
+    const newTs = c.updatedAt || c.sharedUpdatedAt || 0;
+    if (newTs && state.sharedUpdatedAt && newTs <= state.sharedUpdatedAt) return false;
+    state.players = c.players.map(p => ({ id: String(p.id), name: String(p.name), odds: Number(p.odds) || 1.05, mvp: Math.max(0, parseInt(p.mvp, 10) || 0) }));
+    state.notice = typeof c.notice === 'string' ? c.notice : state.notice;
+    state.unit = c.unit || state.unit;
+    state.oddsMode = c.oddsMode || state.oddsMode;
+    state.overround = c.overround || state.overround;
+    state.mvpWeight = c.mvpWeight != null ? c.mvpWeight : state.mvpWeight;
+    state.roundStep = c.roundStep || state.roundStep;
+    state.nextPlayerSeq = c.nextPlayerSeq || (state.players.length + 1);
+    state.rev = c.rev || state.rev;
+    state.sharedUpdatedAt = newTs || Date.now();
+    saveLocal();
+    render();
+    return true;
+  }
+
+  function b64EncodeUnicode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64DecodeUnicode(b64) {
+    const bin = atob(String(b64).replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function ghHeaders(withAuth) {
+    const h = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (withAuth && adminToken) h['Authorization'] = 'Bearer ' + adminToken;
+    return h;
+  }
+
+  function setSyncStatus(text, color) {
+    syncStateText = text;
+    const btn = document.getElementById('syncStatusBtn');
+    btn.textContent = text;
+    btn.style.color = color || '';
+    btn.style.borderColor = color ? color + '66' : '';
+  }
+
+  function schedulePush() {
+    if (!isAdmin) {
+      saveLocal();
+      return;
+    }
+    dirty = true;
+    setSyncStatus('⏳ 待同步到线上…', '#f6c453');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushCloud, 1200);
+  }
+
+  async function fetchRemoteFile() {
+    const headers = ghHeaders(isAdmin);
+    if (lastEtag && !(isAdmin && dirty)) headers['If-None-Match'] = lastEtag;
+    const url = API_DATA_URL + '?ref=' + CLOUD.branch;
+    const res = await fetch(url, { headers, cache: 'no-store' });
+    if (res.status === 304) return { notModified: true };
+    if (res.ok) {
+      lastEtag = res.headers.get('ETag') || null;
+      const meta = await res.json();
+      const obj = JSON.parse(b64DecodeUnicode(meta.content || ''));
+      return { sha: meta.sha, data: obj };
+    }
+    throw new Error('HTTP ' + res.status);
+  }
+
+  async function pullCloud(force) {
+    if (isAdmin && dirty && !force) {
+      pushCloud();
+      return;
+    }
+    try {
+      const r = await fetchRemoteFile();
+      if (r.notModified) {
+        setSyncStatus('☁️ 已是最新 ' + fmtTime(Date.now(), true), '#34d399');
+        return;
+      }
+      if (isAdmin && dirty) {
+        schedulePush();
+        return;
+      }
+      const applied = applyCloudPayload(r.data);
+      setSyncStatus('☁️ 已连接云端 · 更新于 ' + fmtTime(state.sharedUpdatedAt || Date.now(), true), '#34d399');
+      if (applied && force) toast('已拉取线上最新盘口');
+    } catch (e) {
+      try {
+        const res = await fetch('./data.json?ts=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const obj = await res.json();
+          if (!(isAdmin && dirty)) applyCloudPayload(obj);
+          setSyncStatus('☁️ 已同步（Pages 通道）', '#34d399');
+          return;
+        }
+      } catch (e2) {}
+      setSyncStatus('⚠ 云端连接失败（点我重试）', '#fb7185');
+    }
+  }
+
+  async function pushCloud() {
+    if (!isAdmin || !adminToken || !dirty) return;
+    if (pushing) { schedulePush(); return; }
+    pushing = true;
+    setSyncStatus('🔄 正在发布到 GitHub…', '#60a5fa');
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const headRes = await fetch(API_DATA_URL + '?ref=' + CLOUD.branch + '&ts=' + Date.now(), {
+          headers: ghHeaders(true), cache: 'no-store'
+        });
+        if (!headRes.ok) throw new Error('读取线上文件失败 HTTP ' + headRes.status + (headRes.status === 401 || headRes.status === 403 ? '（Token 无效或无写权限）' : ''));
+        const headMeta = await headRes.json();
+        const payload = cloudPayload();
+        const putRes = await fetch(API_DATA_URL, {
+          method: 'PUT',
+          headers: Object.assign(ghHeaders(true), { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            message: `update mvp board rev ${payload.rev}`,
+            content: b64EncodeUnicode(JSON.stringify(payload)),
+            sha: headMeta.sha,
+            branch: CLOUD.branch
+          })
+        });
+        if (putRes.status === 409 || putRes.status === 422) { await new Promise(r => setTimeout(r, 800)); continue; }
+        if (!putRes.ok) {
+          const txt = await putRes.text();
+          throw new Error('写入失败 HTTP ' + putRes.status + ' ' + txt.slice(0, 100));
+        }
+        state.rev = payload.rev;
+        state.sharedUpdatedAt = payload.updatedAt;
+        lastEtag = null;
+        saveLocal();
+        dirty = false;
+        setSyncStatus('☁️ 已发布线上 ' + fmtTime(Date.now(), true), '#34d399');
+        break;
+      }
+      if (dirty) throw new Error('提交冲突，请再点一次同步');
+    } catch (e) {
+      setSyncStatus('⚠ 发布失败（点我重试）', '#fb7185');
+      toast(e.message || '发布失败，请检查网络');
+    } finally {
+      pushing = false;
+      if (dirty) { clearTimeout(pushTimer); pushTimer = setTimeout(pushCloud, 2000); }
+    }
+  }
+
+  function mutateShared(text) {
+    if (text) logAction(text);
+    saveLocal();
+    render();
+    if (isAdmin) schedulePush();
+  }
+
+  function uid() { return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function fmtNum(n, d) { return (n == null || isNaN(n)) ? '-' : Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
+  function fmtOdds(n) { return Number(n).toFixed(2).replace(/0$/, ''); }
+  function fmtTime(ts, short) {
+    const d = new Date(ts), p = x => String(x).padStart(2, '0');
+    const base = p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    return short ? base : (d.getFullYear() + '-' + base);
+  }
+  function payoutFor(stake, odds) { return state.oddsMode === 'net' ? stake * (1 + odds) : stake * odds; }
+  function logAction(text) { state.logs.unshift({ ts: Date.now(), text }); if (state.logs.length > 120) state.logs.length = 120; }
+
+  function toast(msg) {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.25s'; setTimeout(() => el.remove(), 260); }, 3000);
+  }
+
+  function openModal(title, bodyHtml, buttons) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = bodyHtml;
+    const foot = document.getElementById('modalFoot');
+    foot.innerHTML = '';
+    (buttons || [{ label: '关闭', cls: 'btn' }]).forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = b.cls || 'btn'; btn.textContent = b.label;
+      btn.onclick = () => {
+        if (b.onClick) { if (b.onClick() !== true) closeModal(); }
+        else closeModal();
+      };
+      foot.appendChild(btn);
+    });
+    document.getElementById('modalMask').classList.add('show');
+  }
+  function closeModal() { document.getElementById('modalMask').classList.remove('show'); }
+  document.getElementById('modalMask').addEventListener('click', e => { if (e.target.id === 'modalMask') closeModal(); });
+
+  function colorFor(index) { return PALETTE[index % PALETTE.length]; }
+  function sortedPlayers() {
+    const arr = state.players.map((p, i) => ({ p, i }));
+    if (state.sortMode === 'odds') arr.sort((a, b) => a.p.odds - b.p.odds || b.p.mvp - a.p.mvp || a.i - b.i);
+    else if (state.sortMode === 'mvp') arr.sort((a, b) => b.p.mvp - a.p.mvp || a.p.odds - b.p.odds || a.i - b.i);
+    return arr;
+  }
+
+  function render() {
+    renderChrome();
+    renderKpis();
+    renderPlayers();
+    renderSettings();
+    renderLogs();
+    renderBetForm();
+    renderDraw();
+    renderLedger();
+    document.getElementById('footerCount').textContent = '共 ' + state.players.length + ' 名选手 · 本机注单 ' + state.bets.length + ' 笔';
+  }
+
+  function renderChrome() {
+    document.getElementById('noticeText').textContent = state.notice || '';
+    document.getElementById('btnEditNotice').style.display = isAdmin ? '' : 'none';
+    document.getElementById('btnAdminAuth').textContent = isAdmin ? '★ 庄台模式（管理）' : '庄台登录';
+    document.getElementById('btnAdminAuth').className = isAdmin ? 'btn btn-sm btn-green' : 'btn btn-sm btn-gold';
+    document.getElementById('roleHint').innerHTML = isAdmin
+      ? '当前为<b style="color:var(--green)">庄台模式</b>：改赔率、加减 MVP、本轮开奖后约 1～3 秒自动发布到线上，所有访客自动同步。'
+      : '线上共享实时榜：庄家更新后页面会自动刷新。你也可以本地试算或点「下注」生成口令发群。';
+    document.getElementById('drawAdminNote').textContent = isAdmin ? '开奖后云端 MVP 榜同步更新。' : '（未登录庄台时只改你自己屏幕，不影响线上。）';
+    if (!dirty) document.getElementById('syncStatusBtn').textContent = syncStateText;
+  }
+
+  function renderKpis() {
+    const totalMvp = state.players.reduce((a, p) => a + p.mvp, 0);
+    const pending = state.bets.filter(b => b.status === 'pending');
+    const pendingStake = pending.reduce((a, b) => a + b.stake, 0);
+    const pendingLiab = pending.reduce((a, b) => a + payoutFor(b.stake, b.odds), 0);
+    const settled = state.bets.filter(b => b.status === 'won' || b.status === 'lost');
+    const turnover = settled.reduce((a, b) => a + b.stake, 0);
+    const payout = settled.reduce((a, b) => a + (b.status === 'won' ? b.payout : 0), 0);
+    const netPnl = turnover - payout;
+    const leader = [...state.players].sort((a, b) => a.odds - b.odds || b.mvp - a.mvp)[0];
+
+    document.getElementById('kpiRow').innerHTML = `
+      <div class="kpi">
+        <div class="label"><span>当前头号热门</span><span class="tag tag-gold">最低赔率</span></div>
+        <div class="value">${leader ? esc(leader.name) : '-'} <span style="color:var(--gold)">${leader ? fmtOdds(leader.odds) : ''}</span></div>
+        <div class="foot">隐含概率参考 ${leader ? fmtNum(100 / leader.odds, 1) : 0}%</div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span>本赛季累计 MVP</span><span class="tag tag-blue">总人次</span></div>
+        <div class="value">${totalMvp} 次</div>
+        <div class="foot">共 ${state.players.length} 名选手在榜</div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span>本机待开奖注单</span><span class="tag tag-gold">${pending.length} 笔</span></div>
+        <div class="value">${fmtNum(pendingStake, 2)} <span style="font-size:14px;font-weight:500">${esc(state.unit)}</span></div>
+        <div class="foot">若全部命中需派彩 ${fmtNum(pendingLiab, 2)} ${esc(state.unit)}</div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span>本机已结算注单净盈亏</span><span class="tag ${netPnl >= 0 ? 'tag-green' : 'tag-red'}">${netPnl >= 0 ? '庄盈' : '庄亏'}</span></div>
+        <div class="value" style="color:${netPnl >= 0 ? 'var(--green)' : 'var(--red)'}">${netPnl >= 0 ? '+' : ''}${fmtNum(netPnl, 2)}</div>
+        <div class="foot">已结流水 ${fmtNum(turnover, 2)} · 已派彩 ${fmtNum(payout, 2)}（本机口径）</div>
+      </div>`;
+  }
+
+  function renderPlayers() {
+    const grid = document.getElementById('playerGrid');
+    const list = sortedPlayers();
+    const maxMvp = Math.max(1, ...state.players.map(p => p.mvp));
+    const active = document.activeElement;
+    const activeOid = active && active.dataset ? active.dataset.oid : null;
+    const activeVal = active && active.tagName === 'INPUT' && activeOid ? active.value : null;
+
+    grid.innerHTML = list.map(({ p, i }, pos) => {
+      const [fg, bg] = colorFor(i);
+      const rkCls = pos === 0 ? 'rank-pill rank-1' : pos === 1 ? 'rank-pill rank-2' : pos === 2 ? 'rank-pill rank-3' : 'rank-pill';
+      const leaderCls = p.mvp > 0 && p.mvp === Math.max(...state.players.map(x => x.mvp)) ? 'pcard leader' : 'pcard';
+      return `
+      <div class="${leaderCls}" data-pid="${p.id}">
+        <div class="pcard-top">
+          <span class="${rkCls}">${state.sortMode === 'default' ? 'NO.' + (i + 1) : '榜位 #' + (pos + 1)}</span>
+          <div class="pcard-tools">
+            <button class="icon-btn" data-act="edit-player" data-id="${p.id}" title="编辑选手">✎</button>
+            <button class="icon-btn" data-act="del-player" data-id="${p.id}" title="删除选手">×</button>
+          </div>
+        </div>
+        <div class="pname-row">
+          <div class="avatar" style="color:${fg};background:${bg}">${esc(p.name.slice(0, 1))}</div>
+          <div>
+            <div class="pname">${esc(p.name)}</div>
+            <div class="pmeta">隐含概率 ${fmtNum(100 / p.odds, 1)}% · 累计获 MVP</div>
+          </div>
+        </div>
+        <div class="odds-box">
+          <div class="odds-left">
+            <div class="odds-caption">当前赔率${isAdmin ? '（改后自动发布）' : '（可本地试改）'}</div>
+            <input class="odds-input" data-oid="${p.id}" type="number" step="0.05" min="1.01" value="${p.odds}">
+          </div>
+          <div class="odds-steps">
+            <button data-act="odds-step" data-id="${p.id}" data-delta="0.1" title="赔率 +0.1">＋</button>
+            <button data-act="odds-step" data-id="${p.id}" data-delta="-0.1" title="赔率 −0.1">－</button>
+          </div>
+        </div>
+        <div class="mvp-row">
+          <div class="mvp-label">获 MVP<b style="color:${p.mvp > 0 ? 'var(--gold)' : 'var(--muted)'}">${p.mvp}</b>次</div>
+          <div class="stepper">
+            <button data-act="mvp-dec" data-id="${p.id}" title="MVP 次数 -1">−</button>
+            <button data-act="mvp-inc" data-id="${p.id}" title="MVP 次数 +1">＋</button>
+          </div>
+        </div>
+        <div class="mvp-bar"><span style="width:${Math.min(100, p.mvp / maxMvp * 100)}%"></span></div>
+        <div class="pcard-actions">
+          <button class="btn btn-sm btn-gold" data-act="bet-this" data-id="${p.id}">下注</button>
+          <button class="btn btn-sm btn-green" data-act="draw-this" data-id="${p.id}">本轮开奖</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    if (activeOid) {
+      const el = grid.querySelector(`input[data-oid="${activeOid}"]`);
+      if (el) { el.focus(); el.value = activeVal; }
+    }
+  }
+
+  function renderSettings() {
+    const unitEl = document.getElementById('unitInput');
+    if (document.activeElement !== unitEl) unitEl.value = state.unit;
+    document.getElementById('oddsModeSelect').value = state.oddsMode;
+    const rng = document.getElementById('overroundRange');
+    if (document.activeElement !== rng) rng.value = state.overround;
+    document.getElementById('overroundLabel').textContent = state.overround + '%';
+    document.getElementById('mvpWeightInput').value = state.mvpWeight;
+    document.getElementById('roundStepSelect').value = String(state.roundStep);
+    const curSum = state.players.reduce((a, p) => a + 1 / p.odds, 0) * 100;
+    document.getElementById('overroundCurText').textContent = '当前合计 ' + curSum.toFixed(1) + '%';
+    document.getElementById('sortSelect').value = state.sortMode;
+  }
+
+  function renderLogs() {
+    const el = document.getElementById('logList');
+    if (!state.logs.length) { el.innerHTML = '<div class="log-item">暂无本机操作记录。</div>'; return; }
+    el.innerHTML = state.logs.slice(0, 30).map(l => `<div class="log-item"><span>${esc(l.text)}</span><span>${fmtTime(l.ts, true)}</span></div>`).join('');
+  }
+
+  function renderBetForm() {
+    const sel = document.getElementById('betPlayer');
+    const drawSel = document.getElementById('drawWinner');
+    const prevBetVal = sel.value, prevDrawVal = drawSel.value;
+    const opts = state.players.map(p => `<option value="${p.id}">${esc(p.name)}（当前赔率 ${fmtOdds(p.odds)}）</option>`).join('');
+    sel.innerHTML = opts; drawSel.innerHTML = opts;
+    if (state.players.some(p => p.id === prevBetVal)) sel.value = prevBetVal;
+    if (state.players.some(p => p.id === prevDrawVal)) drawSel.value = prevDrawVal;
+
+    const oddsEl = document.getElementById('betOdds');
+    if (!oddsEl.value || oddsEl.dataset.auto !== '0') {
+      const p = state.players.find(x => x.id === sel.value) || state.players[0];
+      if (p) oddsEl.value = p.odds;
+    }
+    document.getElementById('bettorDatalist').innerHTML = state.bettors.map(b => `<option value="${esc(b)}">`).join('');
+    updateBetPreview();
+    updateDrawSummary();
+  }
+
+  function updateBetPreview() {
+    const stake = parseFloat(document.getElementById('betStake').value) || 0;
+    const odds = parseFloat(document.getElementById('betOdds').value) || 0;
+    const p = state.players.find(x => x.id === document.getElementById('betPlayer').value);
+    const pay = payoutFor(stake, odds);
+    document.getElementById('betPreview').innerHTML = odds >= 1.01
+      ? `<span>押注 <b>${p ? esc(p.name) : '-'}</b>：本金 ${fmtNum(stake, 2)} ${esc(state.unit)}</span><span>押中派彩 <b>${fmtNum(pay, 2)}</b> ${esc(state.unit)}（净盈 ${fmtNum(pay - stake, 2)}）</span>`
+      : '<span style="color:var(--red)">赔率须不小于 1.01</span>';
+  }
+
+  function pendingBets() { return state.bets.filter(b => b.status === 'pending'); }
+
+  function updateDrawSummary() {
+    const wid = document.getElementById('drawWinner').value;
+    const p = state.players.find(x => x.id === wid);
+    if (!p) return;
+    const addMvp = document.getElementById('drawAddMvp').checked;
+    const pb = pendingBets();
+    const winBets = pb.filter(b => b.playerId === wid);
+    const payTotal = winBets.reduce((a, b) => a + payoutFor(b.stake, b.odds), 0);
+    const stakeTotal = pb.reduce((a, b) => a + b.stake, 0);
+    document.getElementById('drawSummary').innerHTML =
+      `开奖对象：<b style="color:var(--gold)">${esc(p.name)}</b>${addMvp ? `（MVP ${p.mvp} → <b>${p.mvp + 1}</b>）` : '（不加 MVP 次数）'}<br>` +
+      `本机待结注单 <b>${pb.length}</b> 笔（本金合计 ${fmtNum(stakeTotal, 2)}），押中 <b style="color:var(--green)">${winBets.length}</b> 笔，` +
+      `需派彩 <b style="color:var(--gold)">${fmtNum(payTotal, 2)}</b> ${esc(state.unit)}。`;
+  }
+
+  function renderLedger() {
+    const q = (document.getElementById('betSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('#betFilters .chip').forEach(c => c.classList.toggle('active', c.dataset.f === betFilter));
+    const filtered = state.bets.filter(b => {
+      if (betFilter !== 'all' && b.status !== betFilter) return false;
+      if (q) {
+        const pname = b.playerName || (state.players.find(p => p.id === b.playerId) || {}).name || '';
+        if (!b.bettor.toLowerCase().includes(q) && !pname.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+    const map = { pending: '待开奖', won: '已中奖', lost: '未中奖', void: '已撤单' };
+    const tagCls = { pending: 'tag-gold', won: 'tag-green', lost: 'tag-red', void: 'tag-blue' };
+    const stakeSum = filtered.filter(b => b.status !== 'void').reduce((a, b) => a + b.stake, 0);
+    const paySum = filtered.filter(b => b.status === 'won').reduce((a, b) => a + b.payout, 0);
+    document.getElementById('ledgerSummary').innerHTML =
+      `<span>当前筛选 <b>${filtered.length}</b> 笔（有效下注金额 ${fmtNum(stakeSum, 2)} ${esc(state.unit)}）</span><span>累计派彩 <b>${fmtNum(paySum, 2)}</b> ${esc(state.unit)}</span>`;
+
+    const tb = document.getElementById('betTbody');
+    if (!filtered.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">暂无符合条件的注单。</td></tr>'; return; }
+    tb.innerHTML = filtered.map(b => {
+      const pname = b.playerName || (state.players.find(p => p.id === b.playerId) || {}).name || '已删选手';
+      const pay = state.oddsMode === 'net' ? b.stake * (1 + b.odds) : b.stake * b.odds;
+      let actions = '';
+      if (b.status === 'pending') {
+        actions = `<button class="btn btn-sm btn-green" data-bet="won" data-id="${b.id}">标中</button> <button class="btn btn-sm" data-bet="lost" data-id="${b.id}">未中</button> <button class="btn btn-sm btn-ghost" data-bet="void" data-id="${b.id}">撤单</button>`;
+      } else {
+        actions = `<button class="btn btn-sm btn-ghost" data-bet="reopen" data-id="${b.id}">恢复待开</button> <button class="btn btn-sm btn-red btn-ghost" data-bet="del" data-id="${b.id}">删除</button>`;
+      }
+      return `<tr>
+        <td>${fmtTime(b.ts)}</td><td><b>${esc(b.bettor)}</b></td><td>${esc(pname)}</td><td>${fmtNum(b.stake, 2)}</td>
+        <td style="color:var(--gold);font-weight:700">${fmtOdds(b.odds)}</td>
+        <td>${b.status === 'void' ? '0.00' : fmtNum(b.status === 'won' ? b.payout : pay, 2)}</td>
+        <td><span class="tag ${tagCls[b.status]}">${map[b.status]}</span></td><td>${actions}</td></tr>`;
+    }).join('');
+  }
+
+  function changeOdds(pid, newOdds, silent) {
+    const p = state.players.find(x => x.id === pid);
+    if (!p) return false;
+    if (!isFinite(newOdds) || newOdds < 1.01) { toast('赔率需不小于 1.01'); renderPlayers(); return false; }
+    newOdds = Math.round(newOdds * 100) / 100;
+    if (newOdds === p.odds) return true;
+    const old = p.odds;
+    p.odds = newOdds;
+    mutateShared(`${p.name} 赔率：${fmtOdds(old)} → ${fmtOdds(newOdds)}`);
+    if (!silent) toast(`${p.name} 赔率已改为 ${fmtOdds(newOdds)}${isAdmin ? '（同步线上中）' : '（本地试算）'}`);
+    return true;
+  }
+
+  function changeMvp(pid, delta) {
+    const p = state.players.find(x => x.id === pid);
+    if (!p) return;
+    const nv = Math.max(0, p.mvp + delta);
+    if (nv === p.mvp) return;
+    p.mvp = nv;
+    mutateShared(`${p.name} MVP 次数 ${delta > 0 ? '+1' : '-1'}，现为 ${p.mvp} 次`);
+  }
+
+  function settleBets(winnerId, addMvp) {
+    const w = state.players.find(p => p.id === winnerId);
+    if (!w) return;
+    let nWon = 0, nLost = 0, paid = 0;
+    state.bets.forEach(b => {
+      if (b.status !== 'pending') return;
+      const isWin = b.playerId === winnerId;
+      b.status = isWin ? 'won' : 'lost';
+      b.payout = isWin ? payoutFor(b.stake, b.odds) : 0;
+      b.settledAt = Date.now(); b.winnerName = w.name;
+      if (isWin) { nWon++; paid += b.payout; } else nLost++;
+    });
+    if (addMvp) w.mvp += 1;
+    mutateShared(`本轮开奖：${w.name} 获本轮 MVP${addMvp ? '（累计 MVP+1）' : ''}，本机结算 ${nWon + nLost} 笔、派彩 ${fmtNum(paid, 2)} ${state.unit}`);
+    toast(`已开奖：${w.name}｜中 ${nWon} 笔、未中 ${nLost} 笔，派彩 ${fmtNum(paid, 2)}${isAdmin && addMvp ? '，MVP 已发布线上' : ''}`);
+  }
+
+  function previewAutoOpen() {
+    const kw = Math.max(0, parseFloat(state.mvpWeight) || 0);
+    const step = parseFloat(state.roundStep) || 0.05;
+    const targetOver = Math.max(100, state.overround) / 100;
+    const weights = state.players.map(p => ({ p, w: (1 / p.odds) * (1 + p.mvp * kw) }));
+    const sumW = weights.reduce((a, x) => a + x.w, 0) || 1;
+    const rows = weights.map(x => {
+      const raw = 1 / ((x.w / sumW) * targetOver);
+      let rounded = Math.max(1.05, Math.round(raw / step) * step);
+      rounded = Math.round(rounded * 100) / 100;
+      return { id: x.p.id, name: x.p.name, oldOdds: x.p.odds, newOdds: rounded, mvp: x.p.mvp };
+    });
+    const afterSum = rows.reduce((a, r) => a + 1 / r.newOdds, 0) * 100;
+    openModal('自动开盘建议预览', `
+      <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">以当前赔率为底仓，按 (1 + MVP × ${kw}) 修正强弱，目标水位 ${state.overround}%，取整精度 ${step}。</p>
+      <table class="preview-table"><thead><tr><th>选手</th><th>MVP</th><th>原赔率</th><th>建议赔率</th><th>变化</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.mvp}</td><td>${fmtOdds(r.oldOdds)}</td><td style="color:var(--gold);font-weight:800;font-size:14px">${fmtOdds(r.newOdds)}</td>
+          <td style="color:${r.newOdds > r.oldOdds ? 'var(--green)' : r.newOdds < r.oldOdds ? 'var(--red)' : 'var(--muted)'}">${r.newOdds === r.oldOdds ? '持平' : r.newOdds > r.oldOdds ? '↑ 调高' : '↓ 调低'}</td></tr>`).join('')}
+      </tbody></table>
+      <p style="font-size:12px;color:var(--muted);margin:10px 0 0">采用后实际合计隐含概率约 ${afterSum.toFixed(1)}%。${isAdmin ? '采用后立即同步线上。' : '（未登录庄台，仅本地试算）'}</p>
+    `, [
+      { label: '取消', cls: 'btn' },
+      { label: isAdmin ? '采用并发布线上' : '采用到本地', cls: 'btn-gold', onClick: () => {
+        rows.forEach(r => {
+          const p = state.players.find(x => x.id === r.id);
+          if (p && p.odds !== r.newOdds) { logAction(`${p.name} 自动开盘：${fmtOdds(p.odds)} → ${fmtOdds(r.newOdds)}`); p.odds = r.newOdds; }
+        });
+        mutateShared('应用自动开盘方案');
+        toast('已采用建议赔率' + (isAdmin ? '，正在发布线上' : ''));
+      } }
+    ]);
+  }
+
+  function openAddPlayerModal() {
+    if (!isAdmin) { toast('提示：未登录庄台，新增选手只在你的屏幕生效'); }
+    openModal('新增选手开盘', `
+      <div class="field-grid">
+        <div class="field"><label>选手昵称</label><input type="text" id="npName" placeholder="如：小陈" maxlength="12"></div>
+        <div class="field"><label>初始赔率</label><input type="number" id="npOdds" value="5" min="1.01" step="0.05"></div>
+        <div class="field"><label>已有 MVP 次数</label><input type="number" id="npMvp" value="0" min="0" step="1"></div>
+      </div>`, [
+      { label: '取消', cls: 'btn' },
+      { label: '加入榜单', cls: 'btn-gold', onClick: () => {
+        const name = (document.getElementById('npName').value || '').trim();
+        const odds = parseFloat(document.getElementById('npOdds').value);
+        const mvp = Math.max(0, parseInt(document.getElementById('npMvp').value, 10) || 0);
+        if (!name) { toast('请填写选手昵称'); return true; }
+        if (state.players.some(p => p.name === name)) { toast('已有同名选手'); return true; }
+        if (!isFinite(odds) || odds < 1.01) { toast('赔率需不小于 1.01'); return true; }
+        state.players.push({ id: 'np' + Date.now().toString(36), name, odds: Math.round(odds * 100) / 100, mvp });
+        state.nextPlayerSeq++;
+        mutateShared(`新增选手 ${name} 开盘，初始赔率 ${fmtOdds(odds)}`);
+        toast('已加入选手 ' + name);
+      } }
+    ]);
+    setTimeout(() => { const el = document.getElementById('npName'); if (el) el.focus(); }, 50);
+  }
+
+  function openEditPlayerModal(pid) {
+    const p = state.players.find(x => x.id === pid);
+    if (!p) return;
+    openModal('编辑选手：' + p.name, `
+      <div class="field-grid">
+        <div class="field"><label>昵称</label><input type="text" id="epName" value="${esc(p.name)}" maxlength="12"></div>
+        <div class="field"><label>当前赔率</label><input type="number" id="epOdds" value="${p.odds}" min="1.01" step="0.05"></div>
+        <div class="field"><label>MVP 次数</label><input type="number" id="epMvp" value="${p.mvp}" min="0" step="1"></div>
+      </div>`, [
+      { label: '取消', cls: 'btn' },
+      { label: '保存修改', cls: 'btn-gold', onClick: () => {
+        const name = (document.getElementById('epName').value || '').trim();
+        const odds = parseFloat(document.getElementById('epOdds').value);
+        const mvp = Math.max(0, parseInt(document.getElementById('epMvp').value, 10) || 0);
+        if (!name) { toast('昵称不能为空'); return true; }
+        if (!isFinite(odds) || odds < 1.01) { toast('赔率需不小于 1.01'); return true; }
+        if (name !== p.name) logAction(`选手 ${p.name} 更名为 ${name}`);
+        p.name = name; p.mvp = mvp;
+        state.bets.forEach(b => { if (b.playerId === pid) b.playerName = name; });
+        changeOdds(pid, odds, true);
+        mutateShared('');
+      } }
+    ]);
+  }
+
+  function openDrawModal(winnerId) {
+    document.getElementById('drawWinner').value = winnerId;
+    updateDrawSummary();
+    const w = state.players.find(x => x.id === winnerId);
+    const pb = pendingBets();
+    const winBets = pb.filter(b => b.playerId === winnerId);
+    const payTotal = winBets.reduce((a, b) => a + payoutFor(b.stake, b.odds), 0);
+    openModal('本轮 MVP 开奖确认', `
+      <div style="font-size:15px">确认本轮 MVP 为 <b style="color:var(--gold);font-size:20px">${esc(w.name)}</b>？</div>
+      <ul style="margin:12px 0 0;padding-left:20px;line-height:1.8">
+        <li id="drawMvpPreview">本赛季 MVP 次数：${w.mvp} → <b>${w.mvp + 1}</b></li>
+        <li>本机待开奖注单：<b>${pb.length}</b> 笔（全部参与本次结算）</li>
+        <li>押中该选手的注单：<b style="color:var(--green)">${winBets.length}</b> 笔，需派彩 <b style="color:var(--gold)">${fmtNum(payTotal, 2)}</b> ${esc(state.unit)}</li>
+      </ul>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;cursor:pointer">
+        <input type="checkbox" id="modalAddMvp" checked style="accent-color:var(--gold)"> 同时给该选手本赛季 MVP 次数 +1${isAdmin ? '（同步线上）' : ''}
+      </label>
+    `, [
+      { label: '再想想', cls: 'btn' },
+      { label: '确认开奖', cls: 'btn-green', onClick: () => {
+        const add = document.getElementById('modalAddMvp') ? document.getElementById('modalAddMvp').checked : true;
+        settleBets(winnerId, add);
+      } }
+    ]);
+  }
+
+  document.getElementById('playerGrid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act, pid = btn.dataset.id;
+    const p = state.players.find(x => x.id === pid);
+    if (act === 'mvp-inc') changeMvp(pid, 1);
+    else if (act === 'mvp-dec') changeMvp(pid, -1);
+    else if (act === 'odds-step' && p) changeOdds(pid, Math.round((p.odds + parseFloat(btn.dataset.delta)) * 100) / 100);
+    else if (act === 'edit-player') openEditPlayerModal(pid);
+    else if (act === 'del-player') {
+      if (!p) return;
+      openModal('删除选手', `<p>确定移除选手「<b>${esc(p.name)}</b>」吗？${isAdmin ? '庄台确认后会同步到线上所有人。' : ''}</p>`, [
+        { label: '取消', cls: 'btn' },
+        { label: '确认删除', cls: 'btn-red', onClick: () => {
+          state.players = state.players.filter(x => x.id !== pid);
+          if (!state.players.length) state.players = DEFAULT_STATE().players;
+          mutateShared(`删除选手 ${p.name}`);
+          toast('已删除 ' + p.name);
+        } }
+      ]);
+    } else if (act === 'bet-this' && p) {
+      document.getElementById('betPlayer').value = pid;
+      const oddsEl = document.getElementById('betOdds');
+      oddsEl.value = p.odds; oddsEl.dataset.auto = '0';
+      updateBetPreview();
+      document.getElementById('bet').scrollIntoView({ behavior: 'smooth' });
+      setTimeout(() => document.getElementById('betBettor').focus(), 350);
+    } else if (act === 'draw-this') openDrawModal(pid);
+  });
+
+  document.getElementById('playerGrid').addEventListener('change', e => {
+    const el = e.target.closest('input[data-oid]');
+    if (el) changeOdds(el.dataset.oid, parseFloat(el.value), true);
+  });
+
+  document.getElementById('sortSelect').addEventListener('change', e => { state.sortMode = e.target.value; saveLocal(); render(); });
+  document.getElementById('btnAddPlayer').addEventListener('click', openAddPlayerModal);
+  document.getElementById('btnQuickOpen').addEventListener('click', previewAutoOpen);
+  document.getElementById('btnPreviewModel').addEventListener('click', previewAutoOpen);
+  document.getElementById('btnPullCloud').addEventListener('click', () => { if (dirty && isAdmin) { openModal('存在尚未同步的本地修改', '<p>你有刚改过、还没发布完成的修改。点击「立即发布」先把它们推送到线上。</p>', [{ label: '立即发布', cls: 'btn-gold', onClick: () => pushCloud() }]); } else pullCloud(true); });
+
+  document.getElementById('btnEditNotice').addEventListener('click', () => {
+    openModal('编辑赛季公告', `<div class="field"><textarea id="noticeArea" style="min-height:100px" maxlength="300">${esc(state.notice)}</textarea></div>`, [
+      { label: '取消', cls: 'btn' },
+      { label: '保存并发布', cls: 'btn-gold', onClick: () => {
+        state.notice = (document.getElementById('noticeArea').value || '').trim();
+        mutateShared('更新赛季公告');
+        toast('公告已更新');
+      } }
+    ]);
+  });
+
+  document.getElementById('unitInput').addEventListener('change', e => { state.unit = (e.target.value || '积分').trim() || '积分'; mutateShared('修改筹码单位'); });
+  document.getElementById('oddsModeSelect').addEventListener('change', e => {
+    state.oddsMode = e.target.value;
+    state.bets.forEach(b => { if (b.status === 'won') b.payout = payoutFor(b.stake, b.odds); });
+    mutateShared('切换赔率结算口径为 ' + (state.oddsMode === 'net' ? '净赔率' : '小数赔率'));
+  });
+  document.getElementById('overroundRange').addEventListener('input', e => {
+    state.overround = parseInt(e.target.value, 10) || 110;
+    document.getElementById('overroundLabel').textContent = state.overround + '%';
+    saveLocal(); schedulePush();
+  });
+  document.getElementById('mvpWeightInput').addEventListener('change', e => { state.mvpWeight = Math.max(0, parseFloat(e.target.value) || 0); schedulePush(); });
+  document.getElementById('roundStepSelect').addEventListener('change', e => { state.roundStep = parseFloat(e.target.value) || 0.05; schedulePush(); });
+
+  document.getElementById('btnResetBoard').addEventListener('click', () => {
+    openModal('重置为初始盘面', `<p>将恢复 8 位初始选手、初始赔率和「天神 MVP=1」。${isAdmin ? '<b style="color:var(--gold)">庄台模式下还会清空线上共享榜单</b>，' : ''}本机注单是否保留？</p>`, [
+      { label: '取消', cls: 'btn' },
+      { label: '仅重置本地榜单', cls: 'btn', onClick: () => {
+        const keepBets = state.bets, keepLogs = state.logs, keepBettors = state.bettors;
+        const sharedTs = state.sharedUpdatedAt;
+        state = DEFAULT_STATE();
+        state.bets = keepBets; state.logs = keepLogs; state.bettors = keepBettors; state.sharedUpdatedAt = sharedTs;
+        saveLocal(); render(); toast('已在本地恢复初始盘面（未改线上）');
+      } },
+      { label: '确认重置并同步', cls: 'btn-red', onClick: () => {
+        state.players = DEFAULT_STATE().players;
+        state.unit = '积分'; state.oddsMode = 'decimal'; state.overround = 110; state.mvpWeight = 0.8; state.roundStep = 0.05;
+        mutateShared('重置为初始盘面');
+        toast('已重置初始盘面');
+      } }
+    ]);
+  });
+
+  const betPlayerSel = document.getElementById('betPlayer');
+  betPlayerSel.addEventListener('change', () => {
+    const oddsEl = document.getElementById('betOdds');
+    const p = state.players.find(x => x.id === betPlayerSel.value);
+    if (p) oddsEl.value = p.odds;
+    oddsEl.dataset.auto = '0'; updateBetPreview();
+  });
+  document.getElementById('betStake').addEventListener('input', updateBetPreview);
+  document.getElementById('betOdds').addEventListener('input', () => { document.getElementById('betOdds').dataset.auto = '0'; updateBetPreview(); });
+
+  function addSingleBet(bettor, p, stake, odds) {
+    state.bets.unshift({
+      id: uid(), ts: Date.now(), bettor, playerId: p.id, playerName: p.name,
+      stake: Math.round(stake * 100) / 100, odds: Math.round(odds * 100) / 100,
+      payout: 0, status: 'pending'
+    });
+    if (!state.bettors.includes(bettor)) state.bettors.unshift(bettor);
+    logAction(`新注单：${bettor} 押 ${p.name} ${fmtNum(stake, 2)} ${state.unit} @ ${fmtOdds(odds)}`);
+  }
+
+  document.getElementById('btnPlaceBet').addEventListener('click', () => {
+    const bettor = (document.getElementById('betBettor').value || '').trim();
+    const p = state.players.find(x => x.id === betPlayerSel.value);
+    const stake = parseFloat(document.getElementById('betStake').value);
+    const odds = parseFloat(document.getElementById('betOdds').value);
+    if (!bettor) { toast('请填写下注人昵称'); document.getElementById('betBettor').focus(); return; }
+    if (!p) { toast('请选择押注选手'); return; }
+    if (!isFinite(stake) || stake <= 0) { toast('下注金额需大于 0'); return; }
+    if (!isFinite(odds) || odds < 1.01) { toast('锁定赔率需不小于 1.01'); return; }
+    addSingleBet(bettor, p, stake, odds);
+    saveLocal(); render();
+    document.getElementById('betBettor').value = '';
+    toast(`已记账：${bettor} 押 ${p.name} ${fmtNum(stake, 2)} @ ${fmtOdds(odds)}`);
+  });
+
+  document.getElementById('btnCopyBetSlip').addEventListener('click', () => {
+    const bettor = (document.getElementById('betBettor').value || '').trim() || '（昵称）';
+    const p = state.players.find(x => x.id === betPlayerSel.value);
+    const stake = parseFloat(document.getElementById('betStake').value) || 0;
+    const odds = parseFloat(document.getElementById('betOdds').value) || (p ? p.odds : 1);
+    const txt = `【MVP竞猜】${bettor} 押 ${p ? p.name : ''} ${stake}${state.unit} @${fmtOdds(odds)}`;
+    copyText(txt).then(ok => toast(ok ? '下注口令已复制，去微信群粘贴发给庄即可' : '复制失败，请手动复制'));
+  });
+
+  document.getElementById('btnBatchImport').addEventListener('click', () => {
+    const raw = document.getElementById('batchText').value || '';
+    const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const names = [...state.players].sort((a, b) => b.name.length - a.name.length);
+    let okCount = 0; const errors = [];
+    lines.forEach((line, idx) => {
+      const p = names.find(pl => line.includes(pl.name));
+      if (!p) { errors.push(`第${idx+1}行「${line}」未识别到选手名`); return; }
+      const after = line.slice(line.indexOf(p.name) + p.name.length);
+      const m = after.match(/(\d+(?:\.\d+)?)\s*(?:分|积分|元)?/);
+      const beforeNums = line.slice(0, line.indexOf(p.name)).match(/\d+(?:\.\d+)?/g);
+      let stake = null, odds = p.odds;
+      const atMatch = line.match(/@(\d+(?:\.\d+)?)/);
+      if (atMatch) odds = parseFloat(atMatch[1]);
+      if (m) stake = parseFloat(m[1]);
+      else if (beforeNums && beforeNums.length) stake = parseFloat(beforeNums[beforeNums.length - 1]);
+      if (!stake || stake <= 0 || odds < 1.01) { errors.push(`第${idx+1}行「${line}」金额无效`); return; }
+      const cleaned = line.slice(0, line.indexOf(p.name)).replace(/押|买|竞猜|【MVP竞猜】/g, '').trim();
+      const bettor = cleaned || '匿名';
+      addSingleBet(bettor, p, stake, odds);
+      okCount++;
+    });
+    saveLocal(); render();
+    if (okCount) document.getElementById('batchText').value = '';
+    toast(`成功导入 ${okCount} 笔注单${errors.length ? '；' + errors.length + ' 行未识别' : ''}`);
+    if (errors.length) openModal('部分行未导入', `<p>成功 ${okCount} 笔，以下行请检查后重试：</p><ul style="font-size:13px">${errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>`);
+  });
+
+  document.getElementById('drawWinner').addEventListener('change', updateDrawSummary);
+  document.getElementById('drawAddMvp').addEventListener('change', updateDrawSummary);
+  document.getElementById('btnDrawSettle').addEventListener('click', () => openDrawModal(document.getElementById('drawWinner').value));
+
+  document.getElementById('betFilters').addEventListener('click', e => {
+    const chip = e.target.closest('.chip'); if (!chip) return;
+    betFilter = chip.dataset.f; renderLedger();
+  });
+  document.getElementById('betSearch').addEventListener('input', renderLedger);
+
+  document.getElementById('betTbody').addEventListener('click', e => {
+    const btn = e.target.closest('[data-bet]');
+    if (!btn) return;
+    const act = btn.dataset.bet;
+    const b = state.bets.find(x => x.id === btn.dataset.id);
+    if (!b) return;
+    if (act === 'won') { b.status = 'won'; b.payout = payoutFor(b.stake, b.odds); b.settledAt = Date.now(); logAction(`注单中奖：${b.bettor} 派彩 ${fmtNum(b.payout, 2)}`); }
+    else if (act === 'lost') { b.status = 'lost'; b.payout = 0; b.settledAt = Date.now(); logAction(`注单未中：${b.bettor} 押 ${b.playerName}`); }
+    else if (act === 'void') { b.status = 'void'; b.payout = 0; b.settledAt = Date.now(); logAction(`撤单：${b.bettor} 押 ${b.playerName}`); }
+    else if (act === 'reopen') { b.status = 'pending'; b.payout = 0; b.settledAt = null; }
+    else if (act === 'del') { state.bets = state.bets.filter(x => x.id !== b.id); }
+    saveLocal(); render();
+  });
+
+  document.getElementById('btnCopyBoard').addEventListener('click', () => {
+    const list = sortedPlayers();
+    const lines = list.map(({ p }, idx) => `${idx + 1}. ${p.name}｜赔率 ${fmtOdds(p.odds)}｜MVP ${p.mvp}次`);
+    const txt = `🏆 赛季MVP竞猜赔率榜（${fmtTime(Date.now(), true)}）\n` + lines.join('\n') +
+      `\n\n实时榜：${location.protocol.startsWith('http') ? location.origin + location.pathname : 'https://amiya866.github.io/mvp-board/'}\n格式：昵称 选手 金额（发群下注）`;
+    copyText(txt).then(ok => toast(ok ? '榜单文本已复制，可直接粘贴到群里' : '复制失败'));
+  });
+
+  function copyText(txt) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(txt).then(() => true).catch(() => fallbackCopy(txt));
+    return Promise.resolve(fallbackCopy(txt));
+  }
+  function fallbackCopy(txt) {
+    try {
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove(); return ok;
+    } catch (e) { return false; }
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 500);
+  }
+
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    const ds = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    downloadBlob(JSON.stringify(state, null, 2), `MVP竞猜备份_${ds}.json`, 'application/json;charset=utf-8');
+    toast('备份已下载');
+  });
+  document.getElementById('btnImportJson').addEventListener('click', () => document.getElementById('fileImport').click());
+  document.getElementById('fileImport').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const s = JSON.parse(reader.result);
+        if (!s || !Array.isArray(s.players)) throw new Error('bad');
+        const keepAdmin = isAdmin;
+        state = Object.assign(DEFAULT_STATE(), s, { bets: s.bets || state.bets, logs: s.logs || state.logs });
+        saveLocal(); render();
+        if (keepAdmin) schedulePush();
+        toast('已恢复备份');
+      } catch (err) { toast('备份文件格式不正确'); }
+    };
+    reader.readAsText(file, 'utf-8'); e.target.value = '';
+  });
+
+  document.getElementById('btnExportCsv').addEventListener('click', () => {
+    const head = ['时间', '下注人', '押注选手', '下注金额', '锁定赔率', '状态', '派彩金额', '结算时间'];
+    const map = { pending: '待开奖', won: '已中奖', lost: '未中奖', void: '已撤单' };
+    const escCsv = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = state.bets.map(b => [
+      fmtTime(b.ts), b.bettor, b.playerName || '', b.stake, b.odds, map[b.status] || b.status,
+      b.status === 'won' ? b.payout : 0, b.settledAt ? fmtTime(b.settledAt) : ''
+    ].map(escCsv).join(','));
+    downloadBlob('\uFEFF' + [head.map(escCsv).join(','), ...rows].join('\r\n'), 'MVP竞猜注单流水.csv', 'text/csv;charset=utf-8');
+    toast('注单 CSV 已导出');
+  });
+
+  function openAdminModal() {
+    if (!isAdmin) {
+      openModal('庄台登录（仅庄家本人需要）', `
+        <p style="margin-top:0;font-size:13px;color:var(--muted)">输入有本仓库 <b>Contents 写权限</b> 的 GitHub Token，验证后这台浏览器将记住登录。Token 只保存在你自己的浏览器里，不会写进网页代码或仓库。</p>
+        <div class="field"><label>GitHub Token</label><input type="text" id="tokenInput" placeholder="ghp_... 或 github_pat_..." style="width:100%" autocomplete="off"></div>
+      `, [
+        { label: '取消', cls: 'btn' },
+        { label: '验证并登录庄台', cls: 'btn-gold', onClick: () => {
+          const t = (document.getElementById('tokenInput').value || '').trim();
+          if (!t) { toast('请粘贴 Token'); return true; }
+          adminToken = t;
+          fetch(API_DATA_URL + '?ref=' + CLOUD.branch, { headers: ghHeaders(true) }).then(async r => {
+            if (!r.ok) throw new Error('Token 验证失败 HTTP ' + r.status);
+            try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+            isAdmin = true; dirty = false; lastEtag = null;
+            setSyncStatus('☁️ 庄台已登录', '#34d399');
+            render();
+            toast('庄台登录成功！现在你的修改会自动发布线上');
+          }).catch(e => { adminToken = ''; toast(e.message || '验证失败'); });
+          return true;
+        } }
+      ]);
+      setTimeout(() => { const el = document.getElementById('tokenInput'); if (el) el.focus(); }, 50);
+    } else {
+      openModal('庄台管理', `<p style="font-size:13px;color:var(--muted)">当前浏览器已处于庄台模式，所有榜单修改会自动推送到 GitHub 并同步给所有访客。</p>`, [
+        { label: '立即发布本地修改', cls: 'btn-gold', onClick: () => { dirty = true; pushCloud(); } },
+        { label: '退出庄台（切回访客）', cls: 'btn-red', onClick: () => {
+          localStorage.removeItem(TOKEN_KEY);
+          adminToken = ''; isAdmin = false; dirty = false;
+          clearTimeout(pushTimer);
+          setSyncStatus('☁️ 已切为访客模式', '#34d399');
+          render(); pullCloud(true);
+          toast('已退出庄台模式');
+        } },
+        { label: '关闭', cls: 'btn' }
+      ]);
+    }
+  }
+  document.getElementById('btnAdminAuth').addEventListener('click', openAdminModal);
+  document.getElementById('syncStatusBtn').addEventListener('click', () => { if (isAdmin && dirty) pushCloud(); else pullCloud(true); });
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullCloud(false); });
+
+  saveLocal();
+  render();
+  pullCloud(true);
+  if (isAdmin) setSyncStatus('☁️ 庄台模式已连接', '#34d399');
+  setInterval(() => { if (!document.hidden) pullCloud(false); }, 15000);
+})();
+</script>
+</body>
+</html>
