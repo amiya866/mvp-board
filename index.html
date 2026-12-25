@@ -100,7 +100,7 @@
   .kpi .label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
   .kpi .value { font-size: 26px; font-weight: 800; margin-top: 8px; letter-spacing: .3px; }
   .kpi .foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
   .tag-green { background: var(--green-soft); color: var(--green); }
   .tag-gold { background: var(--gold-soft); color: var(--gold); }
   .tag-red { background: var(--red-soft); color: var(--red); }
@@ -243,6 +243,8 @@
     .odds-input { width: 78px !important; font-size: 24px !important; }
     .pcard-actions { flex-direction: column; }
     .hero h2 { font-size: 21px; }
+    .kpi { padding: 13px 14px; }
+    .kpi .label { flex-wrap: wrap; font-size: 11.5px; }
     .field-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 430px) {
@@ -1415,7 +1417,7 @@
 
   saveLocal();
   render();
-  pullCloud(true);
+  pullCloud(false);
   if (isAdmin) setSyncStatus('☁️ 庄台模式已连接', '#34d399');
   setInterval(() => { pullCloud(false); }, 12000);
 })();
