@@ -177,6 +177,21 @@
   .pcard-actions { display: flex; gap: 6px; margin-top: 12px; }
   .pcard-actions .btn { flex: 1; justify-content: center; }
 
+  .odds-display { font-size: 30px; font-weight: 800; color: var(--gold); line-height: 1.15; margin-top: 3px; letter-spacing: .3px; }
+  .base-odds-row { font-size: 11.5px; color: var(--muted); margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .base-odds-input { width: 74px !important; font-size: 12px !important; padding: 3px 6px !important; border-radius: 6px !important; color: var(--text) !important; background: #0e182b !important; border: 1px solid var(--line-strong) !important; font-weight: 700 !important; }
+  .base-odds-input:focus { border-color: var(--gold) !important; }
+  .vote-panel { background: linear-gradient(160deg, rgba(52,211,153,.08), rgba(20,32,54,.96)); border: 1px solid rgba(52,211,153,.28); }
+  .vote-bar-track { height: 5px; background: rgba(148,163,184,.12); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .vote-bar-track span { display: block; height: 100%; background: linear-gradient(90deg, #34d399, #60a5fa); transition: width .3s; }
+  .vote-stat { font-size: 12px; color: #cbd5e1; margin-top: 10px; display: flex; justify-content: space-between; gap: 6px; }
+  .btn-vote { width: 100%; justify-content: center; font-size: 13px; padding: 8px 10px; margin-top: 10px; }
+  button:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.3); }
+  .vote-tally { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .vote-tally-item { background: rgba(11,18,32,.55); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 12px; color: #d3dceb; }
+  .vote-ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .vote-ctrl-row input[type="number"] { width: 64px; padding: 4px 7px; font-size: 12px; }
+
   .two-col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
   .panel { background: linear-gradient(165deg, var(--card-2), var(--card)); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .panel h4 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
@@ -265,7 +280,8 @@
     </div>
     <nav class="anchors">
       <a href="#board">赔率榜</a>
-      <a href="#bookmaker">开盘控制台</a>
+      <a href="#votePanel">大众投票</a>
+      <a href="#bookmaker" id="navBookmaker">开盘控制台</a>
       <a href="#bet">下注与开奖</a>
       <a href="#ledger">注单流水</a>
     </nav>
@@ -295,6 +311,8 @@
   </div>
 
   <div class="kpis" id="kpiRow"></div>
+
+  <section class="section vote-panel" id="votePanel"></section>
 
   <section class="section" id="board">
     <div class="sec-head">
@@ -484,7 +502,10 @@
     ['#2dd4bf', 'rgba(45,212,191,.16)'], ['#f87171', 'rgba(248,113,113,.16)'],
     ['#c084fc', 'rgba(192,132,252,.16)'], ['#4ade80', 'rgba(74,222,128,.16)']
   ];
-  const SHARED_FIELDS = ['players', 'notice', 'unit', 'oddsMode', 'overround', 'mvpWeight', 'roundStep', 'nextPlayerSeq', 'rev', 'sharedUpdatedAt'];
+  const SHARED_FIELDS = ['players', 'notice', 'unit', 'oddsMode', 'overround', 'mvpWeight', 'roundStep', 'nextPlayerSeq', 'rev', 'sharedUpdatedAt',
+    'voteOpen', 'voteNs', 'voteBaked', 'voteLabel', 'voteSeq', 'voteStartedAt', 'voteClosedAt', 'votePrior', 'voteSens', 'voteMaxOnePerDevice'];
+  const VOTE_API = 'https://abacus.jasoncameron.dev';
+  const VOTED_KEY = 'mvp_vote_voted_v1';
 
   const DEFAULT_STATE = () => ({
     version: 1,
@@ -498,15 +519,25 @@
     roundStep: 0.05,
     sortMode: 'default',
     nextPlayerSeq: 9,
+    voteOpen: false,
+    voteNs: '',
+    voteBaked: false,
+    voteLabel: '',
+    voteSeq: 0,
+    voteStartedAt: 0,
+    voteClosedAt: 0,
+    votePrior: 5,
+    voteSens: 0.5,
+    voteMaxOnePerDevice: true,
     players: [
-      { id: 'p1', name: '天神', odds: 1.3, mvp: 1 },
-      { id: 'p2', name: '昊哥', odds: 1.8, mvp: 0 },
-      { id: 'p3', name: '一平', odds: 1.9, mvp: 0 },
-      { id: 'p4', name: '康康', odds: 2.1, mvp: 0 },
-      { id: 'p5', name: '嘉炜', odds: 4.5, mvp: 0 },
-      { id: 'p6', name: '韩少', odds: 4.5, mvp: 0 },
-      { id: 'p7', name: '钱少', odds: 4.5, mvp: 0 },
-      { id: 'p8', name: '肖哥', odds: 4.5, mvp: 0 }
+      { id: 'p1', name: '天神', odds: 1.3, baseOdds: 1.3, mvp: 1 },
+      { id: 'p2', name: '昊哥', odds: 1.8, baseOdds: 1.8, mvp: 0 },
+      { id: 'p3', name: '一平', odds: 1.9, baseOdds: 1.9, mvp: 0 },
+      { id: 'p4', name: '康康', odds: 2.1, baseOdds: 2.1, mvp: 0 },
+      { id: 'p5', name: '嘉炜', odds: 4.5, baseOdds: 4.5, mvp: 0 },
+      { id: 'p6', name: '韩少', odds: 4.5, baseOdds: 4.5, mvp: 0 },
+      { id: 'p7', name: '钱少', odds: 4.5, baseOdds: 4.5, mvp: 0 },
+      { id: 'p8', name: '肖哥', odds: 4.5, baseOdds: 4.5, mvp: 0 }
     ],
     bets: [],
     logs: [],
@@ -522,6 +553,13 @@
   let lastEtag = null;
   let syncStateText = '☁️ 连接云端中…';
   let betFilter = 'all';
+  let votes = { ns: '', counts: {}, fetchedAt: 0, online: true, loading: false };
+  let votePollTimer = null;
+  let votePollDelay = 5000;
+  let voteRateLimitUntil = 0;
+  let voteInFlight = false;
+  let lastGridSig = '';
+  let lastVotePanelSig = '';
 
   function initHashToken() {
     if (location.hash.startsWith('#token=')) {
@@ -546,7 +584,9 @@
       s.bets = Array.isArray(s.bets) ? s.bets : [];
       s.logs = Array.isArray(s.logs) ? s.logs : [];
       s.bettors = Array.isArray(s.bettors) ? s.bettors : [];
-      return Object.assign(base, s);
+      const merged = Object.assign(base, s);
+      merged.players.forEach(p => { p.baseOdds = Number(p.baseOdds) >= 1.01 ? Number(p.baseOdds) : Number(p.odds); });
+      return merged;
     } catch (e) { return base; }
   }
 
@@ -567,8 +607,13 @@
   function applyCloudPayload(c) {
     if (!c || !Array.isArray(c.players) || !c.players.length) return false;
     const newTs = c.updatedAt || c.sharedUpdatedAt || 0;
-    if (newTs && state.sharedUpdatedAt && newTs <= state.sharedUpdatedAt) return false;
-    state.players = c.players.map(p => ({ id: String(p.id), name: String(p.name), odds: Number(p.odds) || 1.05, mvp: Math.max(0, parseInt(p.mvp, 10) || 0) }));
+    if (newTs && state.sharedUpdatedAt && newTs < state.sharedUpdatedAt) return false;
+    const oldNs = state.voteNs;
+    state.players = c.players.map(p => {
+      const odds = Number(p.odds) || 1.05;
+      const bo = Number(p.baseOdds);
+      return { id: String(p.id), name: String(p.name), odds, baseOdds: bo >= 1.01 ? bo : odds, mvp: Math.max(0, parseInt(p.mvp, 10) || 0) };
+    });
     state.notice = typeof c.notice === 'string' ? c.notice : state.notice;
     state.unit = c.unit || state.unit;
     state.oddsMode = c.oddsMode || state.oddsMode;
@@ -578,6 +623,21 @@
     state.nextPlayerSeq = c.nextPlayerSeq || (state.players.length + 1);
     state.rev = c.rev || state.rev;
     state.sharedUpdatedAt = newTs || Date.now();
+    state.voteOpen = !!c.voteOpen;
+    state.voteNs = c.voteNs || '';
+    state.voteBaked = !!c.voteBaked;
+    state.voteLabel = c.voteLabel || '';
+    state.voteSeq = c.voteSeq || 0;
+    state.voteStartedAt = c.voteStartedAt || 0;
+    state.voteClosedAt = c.voteClosedAt || 0;
+    state.votePrior = c.votePrior != null ? c.votePrior : 5;
+    state.voteSens = c.voteSens != null ? c.voteSens : 0.5;
+    state.voteMaxOnePerDevice = c.voteMaxOnePerDevice !== false;
+    if (state.voteNs !== oldNs) {
+      votes = { ns: '', counts: {}, fetchedAt: 0, online: true, loading: false };
+      if (state.voteNs) setTimeout(() => fetchVoteCounts(true), 60);
+    }
+    applyVoteOdds();
     saveLocal();
     render();
     return true;
@@ -764,6 +824,7 @@
     renderChrome();
     renderKpis();
     renderPlayers();
+    renderVotePanel();
     renderSettings();
     renderLogs();
     renderBetForm();
@@ -777,9 +838,13 @@
     document.getElementById('btnAdminAuth').textContent = isAdmin ? '★ 庄台模式（管理）' : '庄台登录';
     document.getElementById('btnAdminAuth').className = isAdmin ? 'btn btn-sm btn-green' : 'btn btn-sm btn-gold';
     document.getElementById('roleHint').innerHTML = isAdmin
-      ? '当前为<b style="color:var(--green)">庄台模式</b>：改赔率、加减 MVP、本轮开奖后约 1～3 秒自动发布到线上，所有访客自动同步。'
-      : '线上共享实时榜：每 12 秒自动检查更新（庄家修改后约 30～40 秒同步到所有人）。可本地试算或点「下注」生成口令发群。';
-    document.getElementById('drawAdminNote').textContent = isAdmin ? '开奖后云端 MVP 榜同步更新。' : '（未登录庄台时只改你自己屏幕，不影响线上。）';
+      ? '当前为<b style="color:var(--green)">庄台模式</b>：只有你能改基准赔率与开关投票（发布到云端约 30 秒同步）；当前赔率随大众投票实时重算。'
+      : '线上共享实时榜：赔率由基准盘 + 大众投票实时计算（每 5 秒自动刷新），外传版本不可修改赔率；可投票或点「下注」锁价发口令。';
+    document.getElementById('bookmaker').style.display = isAdmin ? '' : 'none';
+    document.getElementById('navBookmaker').style.display = isAdmin ? '' : 'none';
+    document.getElementById('btnAddPlayer').style.display = isAdmin ? '' : 'none';
+    document.getElementById('btnQuickOpen').style.display = isAdmin ? '' : 'none';
+    document.getElementById('drawAdminNote').textContent = isAdmin ? '开奖后云端 MVP 榜同步更新。' : '（只结算你本机注单，不影响线上赔率与榜单。）';
     if (!dirty) document.getElementById('syncStatusBtn').textContent = syncStateText;
   }
 
@@ -821,22 +886,81 @@
     const grid = document.getElementById('playerGrid');
     const list = sortedPlayers();
     const maxMvp = Math.max(1, ...state.players.map(p => p.mvp));
+    const countsReady = state.voteNs && votes.ns === state.voteNs;
+    const totalVotes = state.players.reduce((a, x) => a + (countsReady ? (votes.counts[x.id] || 0) : 0), 0);
+    const myMap = myVotesForRound();
+    const myTotal = Object.keys(myMap).reduce((a, k) => a + (myMap[k] || 0), 0);
+    const onePer = state.voteMaxOnePerDevice !== false;
     const active = document.activeElement;
-    const activeOid = active && active.dataset ? active.dataset.oid : null;
-    const activeVal = active && active.tagName === 'INPUT' && activeOid ? active.value : null;
+    const activeKey = active && active.dataset && active.tagName === 'INPUT' ? (active.dataset.boid || active.dataset.oid) : null;
+    const activeKind = active && active.dataset && active.dataset.boid ? 'boid' : 'oid';
+    const activeVal = activeKey && active ? active.value : null;
+
+    const sig = JSON.stringify({
+      adm: isAdmin, so: state.sortMode, vo: state.voteOpen, vns: state.voteNs, vbk: state.voteBaked, one: onePer,
+      my: myMap, vbakedLoaded: countsReady,
+      ps: list.map(x => [x.p.id, x.p.name, x.p.odds, baseOddsOf(x.p), x.p.mvp, countsReady ? (votes.counts[x.p.id] || 0) : 0])
+    });
+    if (sig === lastGridSig) return;
+    lastGridSig = sig;
 
     grid.innerHTML = list.map(({ p, i }, pos) => {
       const [fg, bg] = colorFor(i);
       const rkCls = pos === 0 ? 'rank-pill rank-1' : pos === 1 ? 'rank-pill rank-2' : pos === 2 ? 'rank-pill rank-3' : 'rank-pill';
       const leaderCls = p.mvp > 0 && p.mvp === Math.max(...state.players.map(x => x.mvp)) ? 'pcard leader' : 'pcard';
+      const bo = baseOddsOf(p);
+      const diff = Math.round((p.odds - bo) * 100) / 100;
+      const vc = countsReady ? (votes.counts[p.id] || 0) : 0;
+      const share = totalVotes > 0 ? (vc / totalVotes * 100) : 0;
+      const myV = myMap[p.id] || 0;
+      let voteHtml = '';
+      if (state.voteNs) {
+        voteHtml = `
+          <div class="vote-stat"><span>🗳 人气票 <b style="color:var(--text)">${vc}</b> 票</span><span>${share.toFixed(1)}%</span></div>
+          <div class="vote-bar-track"><span style="width:${share}%"></span></div>`;
+        if (state.voteOpen) {
+          let vBtn;
+          if (myV > 0) vBtn = `<button class="btn btn-sm btn-gold btn-vote" data-vote="${p.id}" ${onePer ? 'disabled' : ''}>✓ 已投 TA（你投了 ${myV} 票）</button>`;
+          else if (onePer && myTotal >= 1) vBtn = `<button class="btn btn-sm btn-vote" disabled>本轮已投过票</button>`;
+          else vBtn = `<button class="btn btn-sm btn-green btn-vote" data-vote="${p.id}">🗳 投 TA 一票</button>`;
+          voteHtml += vBtn;
+        } else {
+          voteHtml += `<div class="vote-stat" style="justify-content:center;color:var(--muted)">${state.voteBaked ? '投票已结束 · 赔率已固化为基准' : '投票已结束 · 赔率为最终人气定格'}</div>`;
+        }
+      }
+
+      let oddsHtml = '';
+      if (isAdmin) {
+        oddsHtml = `
+          <div class="odds-left">
+            <div class="odds-caption">${state.voteNs && !state.voteBaked ? '实时赔率（随投票自动算）' : '当前赔率'}</div>
+            <div class="odds-display" data-cur-odds="${p.id}">${fmtOdds(p.odds)}</div>
+            <div class="base-odds-row">基准赔率 <input class="base-odds-input" data-boid="${p.id}" type="number" step="0.05" min="1.01" value="${bo}"> 可改</div>
+          </div>
+          <div class="odds-steps">
+            <button data-act="odds-step" data-id="${p.id}" data-delta="0.1" title="基准赔率 +0.1">＋</button>
+            <button data-act="odds-step" data-id="${p.id}" data-delta="-0.1" title="基准赔率 −0.1">－</button>
+          </div>`;
+      } else {
+        const baseLine = state.voteNs
+          ? `基准 ${fmtOdds(bo)}${diff !== 0 ? ` · 较基准 <b style="color:${diff < 0 ? 'var(--gold)' : 'var(--blue)'}">${diff > 0 ? '+' : ''}${fmtOdds(diff)}</b>` : ''}`
+          : `基准赔率 · 不可直接改价`;
+        oddsHtml = `
+          <div class="odds-left">
+            <div class="odds-caption">${state.voteOpen ? '实时赔率（投票驱动）' : (state.voteNs ? '当前定格赔率' : '当前赔率')}</div>
+            <div class="odds-display" data-cur-odds="${p.id}">${fmtOdds(p.odds)}</div>
+            <div class="base-odds-row">${baseLine}</div>
+          </div>`;
+      }
+
       return `
       <div class="${leaderCls}" data-pid="${p.id}">
         <div class="pcard-top">
           <span class="${rkCls}">${state.sortMode === 'default' ? 'NO.' + (i + 1) : '榜位 #' + (pos + 1)}</span>
-          <div class="pcard-tools">
+          ${isAdmin ? `<div class="pcard-tools">
             <button class="icon-btn" data-act="edit-player" data-id="${p.id}" title="编辑选手">✎</button>
             <button class="icon-btn" data-act="del-player" data-id="${p.id}" title="删除选手">×</button>
-          </div>
+          </div>` : ''}
         </div>
         <div class="pname-row">
           <div class="avatar" style="color:${fg};background:${bg}">${esc(p.name.slice(0, 1))}</div>
@@ -845,33 +969,25 @@
             <div class="pmeta">隐含概率 ${fmtNum(100 / p.odds, 1)}% · 累计获 MVP</div>
           </div>
         </div>
-        <div class="odds-box">
-          <div class="odds-left">
-            <div class="odds-caption">当前赔率${isAdmin ? '（改后自动发布）' : '（可本地试改）'}</div>
-            <input class="odds-input" data-oid="${p.id}" type="number" step="0.05" min="1.01" value="${p.odds}">
-          </div>
-          <div class="odds-steps">
-            <button data-act="odds-step" data-id="${p.id}" data-delta="0.1" title="赔率 +0.1">＋</button>
-            <button data-act="odds-step" data-id="${p.id}" data-delta="-0.1" title="赔率 −0.1">－</button>
-          </div>
-        </div>
+        <div class="odds-box">${oddsHtml}</div>
+        ${voteHtml}
         <div class="mvp-row">
           <div class="mvp-label">获 MVP<b style="color:${p.mvp > 0 ? 'var(--gold)' : 'var(--muted)'}">${p.mvp}</b>次</div>
-          <div class="stepper">
+          ${isAdmin ? `<div class="stepper">
             <button data-act="mvp-dec" data-id="${p.id}" title="MVP 次数 -1">−</button>
             <button data-act="mvp-inc" data-id="${p.id}" title="MVP 次数 +1">＋</button>
-          </div>
+          </div>` : ''}
         </div>
         <div class="mvp-bar"><span style="width:${Math.min(100, p.mvp / maxMvp * 100)}%"></span></div>
         <div class="pcard-actions">
-          <button class="btn btn-sm btn-gold" data-act="bet-this" data-id="${p.id}">下注</button>
-          <button class="btn btn-sm btn-green" data-act="draw-this" data-id="${p.id}">本轮开奖</button>
+          <button class="btn btn-sm btn-gold" data-act="bet-this" data-id="${p.id}">下注锁价</button>
+          ${isAdmin ? `<button class="btn btn-sm btn-green" data-act="draw-this" data-id="${p.id}">本轮开奖</button>` : ''}
         </div>
       </div>`;
     }).join('');
 
-    if (activeOid) {
-      const el = grid.querySelector(`input[data-oid="${activeOid}"]`);
+    if (activeKey) {
+      const el = grid.querySelector(`input[data-${activeKind}="${activeKey}"]`);
       if (el) { el.focus(); el.value = activeVal; }
     }
   }
@@ -906,9 +1022,12 @@
     if (state.players.some(p => p.id === prevDrawVal)) drawSel.value = prevDrawVal;
 
     const oddsEl = document.getElementById('betOdds');
-    if (!oddsEl.value || oddsEl.dataset.auto !== '0') {
-      const p = state.players.find(x => x.id === sel.value) || state.players[0];
-      if (p) oddsEl.value = p.odds;
+    oddsEl.readOnly = !isAdmin;
+    const oddsLabel = oddsEl.parentElement ? oddsEl.parentElement.querySelector('label') : null;
+    if (oddsLabel) oddsLabel.textContent = isAdmin ? '锁定赔率（默认取当前赔率，可改）' : '锁定赔率（自动取当前实时赔率）';
+    const curP = state.players.find(x => x.id === sel.value) || state.players[0];
+    if (curP && (!isAdmin || !oddsEl.value || oddsEl.dataset.auto !== '0')) {
+      if (document.activeElement !== oddsEl || !isAdmin) { oddsEl.value = curP.odds; oddsEl.dataset.auto = '1'; }
     }
     document.getElementById('bettorDatalist').innerHTML = state.bettors.map(b => `<option value="${esc(b)}">`).join('');
     updateBetPreview();
@@ -980,19 +1099,22 @@
   }
 
   function changeOdds(pid, newOdds, silent) {
+    if (!isAdmin) { toast('赔率仅庄台可改，访客不能修改'); renderPlayers(); return false; }
     const p = state.players.find(x => x.id === pid);
     if (!p) return false;
-    if (!isFinite(newOdds) || newOdds < 1.01) { toast('赔率需不小于 1.01'); renderPlayers(); return false; }
+    if (!isFinite(newOdds) || newOdds < 1.01) { toast('基准赔率需不小于 1.01'); renderPlayers(); return false; }
     newOdds = Math.round(newOdds * 100) / 100;
-    if (newOdds === p.odds) return true;
-    const old = p.odds;
-    p.odds = newOdds;
-    mutateShared(`${p.name} 赔率：${fmtOdds(old)} → ${fmtOdds(newOdds)}`);
-    if (!silent) toast(`${p.name} 赔率已改为 ${fmtOdds(newOdds)}${isAdmin ? '（同步线上中）' : '（本地试算）'}`);
+    const oldBase = baseOddsOf(p);
+    if (newOdds === oldBase) return true;
+    p.baseOdds = newOdds;
+    applyVoteOdds();
+    mutateShared(`${p.name} 基准赔率：${fmtOdds(oldBase)} → ${fmtOdds(newOdds)}`);
+    if (!silent) toast(`${p.name} 基准赔率已改为 ${fmtOdds(newOdds)}（同步线上中）`);
     return true;
   }
 
   function changeMvp(pid, delta) {
+    if (!isAdmin) return;
     const p = state.players.find(x => x.id === pid);
     if (!p) return;
     const nv = Math.max(0, p.mvp + delta);
@@ -1013,7 +1135,7 @@
       b.settledAt = Date.now(); b.winnerName = w.name;
       if (isWin) { nWon++; paid += b.payout; } else nLost++;
     });
-    if (addMvp) w.mvp += 1;
+    if (addMvp && isAdmin) w.mvp += 1;
     mutateShared(`本轮开奖：${w.name} 获本轮 MVP${addMvp ? '（累计 MVP+1）' : ''}，本机结算 ${nWon + nLost} 笔、派彩 ${fmtNum(paid, 2)} ${state.unit}`);
     toast(`已开奖：${w.name}｜中 ${nWon} 笔、未中 ${nLost} 笔，派彩 ${fmtNum(paid, 2)}${isAdmin && addMvp ? '，MVP 已发布线上' : ''}`);
   }
@@ -1043,8 +1165,9 @@
       { label: isAdmin ? '采用并发布线上' : '采用到本地', cls: 'btn-gold', onClick: () => {
         rows.forEach(r => {
           const p = state.players.find(x => x.id === r.id);
-          if (p && p.odds !== r.newOdds) { logAction(`${p.name} 自动开盘：${fmtOdds(p.odds)} → ${fmtOdds(r.newOdds)}`); p.odds = r.newOdds; }
+          if (p) { logAction(`${p.name} 自动开盘基准：${fmtOdds(baseOddsOf(p))} → ${fmtOdds(r.newOdds)}`); p.baseOdds = r.newOdds; }
         });
+        applyVoteOdds();
         mutateShared('应用自动开盘方案');
         toast('已采用建议赔率' + (isAdmin ? '，正在发布线上' : ''));
       } }
@@ -1067,7 +1190,7 @@
         if (!name) { toast('请填写选手昵称'); return true; }
         if (state.players.some(p => p.name === name)) { toast('已有同名选手'); return true; }
         if (!isFinite(odds) || odds < 1.01) { toast('赔率需不小于 1.01'); return true; }
-        state.players.push({ id: 'np' + Date.now().toString(36), name, odds: Math.round(odds * 100) / 100, mvp });
+        state.players.push({ id: 'np' + Date.now().toString(36), name, odds: Math.round(odds * 100) / 100, baseOdds: Math.round(odds * 100) / 100, mvp });
         state.nextPlayerSeq++;
         mutateShared(`新增选手 ${name} 开盘，初始赔率 ${fmtOdds(odds)}`);
         toast('已加入选手 ' + name);
@@ -1082,7 +1205,7 @@
     openModal('编辑选手：' + p.name, `
       <div class="field-grid">
         <div class="field"><label>昵称</label><input type="text" id="epName" value="${esc(p.name)}" maxlength="12"></div>
-        <div class="field"><label>当前赔率</label><input type="number" id="epOdds" value="${p.odds}" min="1.01" step="0.05"></div>
+        <div class="field"><label>基准赔率</label><input type="number" id="epOdds" value="${baseOddsOf(p)}" min="1.01" step="0.05"></div>
         <div class="field"><label>MVP 次数</label><input type="number" id="epMvp" value="${p.mvp}" min="0" step="1"></div>
       </div>`, [
       { label: '取消', cls: 'btn' },
@@ -1128,13 +1251,16 @@
   }
 
   document.getElementById('playerGrid').addEventListener('click', e => {
+    const vbtn = e.target.closest('[data-vote]');
+    if (vbtn) { castVote(vbtn.dataset.vote); return; }
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act, pid = btn.dataset.id;
     const p = state.players.find(x => x.id === pid);
+    if (['mvp-inc', 'mvp-dec', 'odds-step', 'edit-player', 'del-player', 'draw-this'].includes(act) && !isAdmin) return;
     if (act === 'mvp-inc') changeMvp(pid, 1);
     else if (act === 'mvp-dec') changeMvp(pid, -1);
-    else if (act === 'odds-step' && p) changeOdds(pid, Math.round((p.odds + parseFloat(btn.dataset.delta)) * 100) / 100);
+    else if (act === 'odds-step' && p) changeOdds(pid, Math.round((baseOddsOf(p) + parseFloat(btn.dataset.delta)) * 100) / 100);
     else if (act === 'edit-player') openEditPlayerModal(pid);
     else if (act === 'del-player') {
       if (!p) return;
@@ -1158,15 +1284,15 @@
   });
 
   document.getElementById('playerGrid').addEventListener('change', e => {
-    const el = e.target.closest('input[data-oid]');
-    if (el) changeOdds(el.dataset.oid, parseFloat(el.value), true);
+    const el = e.target.closest('input[data-boid]');
+    if (el) { changeOdds(el.dataset.boid, parseFloat(el.value), true); lastGridSig = ''; renderPlayers(); }
   });
 
   document.getElementById('sortSelect').addEventListener('change', e => { state.sortMode = e.target.value; saveLocal(); render(); });
   document.getElementById('btnAddPlayer').addEventListener('click', openAddPlayerModal);
   document.getElementById('btnQuickOpen').addEventListener('click', previewAutoOpen);
   document.getElementById('btnPreviewModel').addEventListener('click', previewAutoOpen);
-  document.getElementById('btnPullCloud').addEventListener('click', () => { if (dirty && isAdmin) { openModal('存在尚未同步的本地修改', '<p>你有刚改过、还没发布完成的修改。点击「立即发布」先把它们推送到线上。</p>', [{ label: '立即发布', cls: 'btn-gold', onClick: () => pushCloud() }]); } else pullCloud(true); });
+  document.getElementById('btnPullCloud').addEventListener('click', () => { if (dirty && isAdmin) { openModal('存在尚未同步的本地修改', '<p>你有刚改过、还没发布完成的修改。点击「立即发布」先把它们推送到线上。</p>', [{ label: '立即发布', cls: 'btn-gold', onClick: () => pushCloud() }]); } else { pullCloud(true); fetchVoteCounts(true); } });
 
   document.getElementById('btnEditNotice').addEventListener('click', () => {
     openModal('编辑赛季公告', `<div class="field"><textarea id="noticeArea" style="min-height:100px" maxlength="300">${esc(state.notice)}</textarea></div>`, [
@@ -1181,8 +1307,10 @@
 
   document.getElementById('unitInput').addEventListener('change', e => { state.unit = (e.target.value || '积分').trim() || '积分'; mutateShared('修改筹码单位'); });
   document.getElementById('oddsModeSelect').addEventListener('change', e => {
+    if (!isAdmin) return;
     state.oddsMode = e.target.value;
     state.bets.forEach(b => { if (b.status === 'won') b.payout = payoutFor(b.stake, b.odds); });
+    applyVoteOdds();
     mutateShared('切换赔率结算口径为 ' + (state.oddsMode === 'net' ? '净赔率' : '小数赔率'));
   });
   document.getElementById('overroundRange').addEventListener('input', e => {
@@ -1206,6 +1334,8 @@
       { label: '确认重置并同步', cls: 'btn-red', onClick: () => {
         state.players = DEFAULT_STATE().players;
         state.unit = '积分'; state.oddsMode = 'decimal'; state.overround = 110; state.mvpWeight = 0.8; state.roundStep = 0.05;
+        state.voteOpen = false; state.voteNs = ''; state.voteBaked = false; state.voteLabel = '';
+        votes = { ns: '', counts: {}, fetchedAt: 0, online: true, loading: false };
         mutateShared('重置为初始盘面');
         toast('已重置初始盘面');
       } }
@@ -1236,7 +1366,7 @@
     const bettor = (document.getElementById('betBettor').value || '').trim();
     const p = state.players.find(x => x.id === betPlayerSel.value);
     const stake = parseFloat(document.getElementById('betStake').value);
-    const odds = parseFloat(document.getElementById('betOdds').value);
+    const odds = isAdmin ? parseFloat(document.getElementById('betOdds').value) : (p ? p.odds : NaN);
     if (!bettor) { toast('请填写下注人昵称'); document.getElementById('betBettor').focus(); return; }
     if (!p) { toast('请选择押注选手'); return; }
     if (!isFinite(stake) || stake <= 0) { toast('下注金额需大于 0'); return; }
@@ -1351,6 +1481,8 @@
         if (!s || !Array.isArray(s.players)) throw new Error('bad');
         const keepAdmin = isAdmin;
         state = Object.assign(DEFAULT_STATE(), s, { bets: s.bets || state.bets, logs: s.logs || state.logs });
+        state.players.forEach(p => { p.baseOdds = Number(p.baseOdds) >= 1.01 ? Number(p.baseOdds) : Number(p.odds); });
+        applyVoteOdds();
         saveLocal(); render();
         if (keepAdmin) schedulePush();
         toast('已恢复备份');
@@ -1409,17 +1541,411 @@
       ]);
     }
   }
+  // ===== 大众投票实时赔率引擎 =====
+  function vKey(pid) {
+    let k = 'v_' + String(pid).replace(/[^A-Za-z0-9_\-.]/g, '_');
+    if (k.length > 64) k = k.slice(0, 64);
+    return k;
+  }
+  function fmtClock(ts) {
+    if (!ts) return '--:--:--';
+    const d = new Date(ts), p = x => String(x).padStart(2, '0');
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function randStr(n) {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < n; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+  function newVoteNs() { return 'mvp2026_' + randStr(8); }
+
+  function getMyVoteStore() {
+    try { return JSON.parse(localStorage.getItem(VOTED_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function myVotesForRound() {
+    if (!state.voteNs) return {};
+    const st = getMyVoteStore();
+    const m = st[state.voteNs];
+    return (m && typeof m === 'object') ? m : {};
+  }
+  function setMyVoteForRound(pid, delta) {
+    if (!state.voteNs) return;
+    const st = getMyVoteStore();
+    const m = Object.assign({}, st[state.voteNs]);
+    const next = Math.max(0, (m[pid] || 0) + delta);
+    if (next === 0) delete m[pid]; else m[pid] = next;
+    if (Object.keys(m).length) st[state.voteNs] = m; else delete st[state.voteNs];
+    const keys = Object.keys(st);
+    if (keys.length > 20) keys.slice(0, keys.length - 20).forEach(k => delete st[k]);
+    try { localStorage.setItem(VOTED_KEY, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function calcOddsForBases(bases, ids, counts, prior, sens, step, mode) {
+    const priorN = (prior == null || prior === '' || !isFinite(Number(prior))) ? 5 : Math.max(0.5, Number(prior));
+    const sensN = (sens == null || sens === '' || !isFinite(Number(sens))) ? 0.5 : Math.max(0, Math.min(3, Number(sens)));
+    const st = Number(step) > 0 ? Number(step) : 0.05;
+    const minO = mode === 'net' ? 0.02 : 1.05;
+    const maxO = mode === 'net' ? 199 : 200;
+    let totalVotes = 0;
+    ids.forEach(id => { totalVotes += Math.max(0, Number(counts && counts[id]) || 0); });
+    const n = Math.max(1, ids.length);
+    const avgV = totalVotes / n;
+    const toDec = o => mode === 'net' ? 1 + o : o;
+    const fromDec = d => mode === 'net' ? d - 1 : d;
+    const out = {};
+    ids.forEach(id => {
+      const b = Number(bases[id]) >= 1.01 ? Number(bases[id]) : 1.5;
+      const v = Math.max(0, Number(counts && counts[id]) || 0);
+      const heat = (v + priorN) / (avgV + priorN);
+      const adjDec = 1 + (toDec(b) - 1) / Math.pow(heat, sensN);
+      let o = fromDec(adjDec);
+      o = Math.min(maxO, Math.max(minO, o));
+      o = Math.round(Math.round(o / st) * st * 100) / 100;
+      o = Math.max(minO, Math.min(maxO, o));
+      out[id] = o;
+    });
+    return out;
+  }
+
+  function baseOddsOf(p) {
+    const b = Number(p.baseOdds);
+    return (isFinite(b) && b >= 1.01) ? b : (Number(p.odds) || 1.5);
+  }
+
+  function applyVoteOdds() {
+    const active = !!(state.voteNs && !state.voteBaked && votes.ns === state.voteNs);
+    const bases = {}, counts = {};
+    state.players.forEach(p => {
+      bases[p.id] = baseOddsOf(p);
+      if (active) counts[p.id] = votes.counts[p.id] || 0;
+    });
+    const res = calcOddsForBases(bases, state.players.map(p => p.id), counts, state.votePrior, state.voteSens, state.roundStep, state.oddsMode);
+    state.players.forEach(p => { if (res[p.id]) p.odds = res[p.id]; });
+  }
+
+  async function abacusFetch(url) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      return res;
+    } finally { clearTimeout(t); }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function ensureVoteCounters(ns) {
+    const adminKeys = {};
+    for (let i = 0; i < state.players.length; i++) {
+      const p = state.players[i];
+      try {
+        const r = await abacusFetch(`${VOTE_API}/create/${encodeURIComponent(ns)}/${encodeURIComponent(vKey(p.id))}?initializer=0`);
+        if (r.status === 201 || r.status === 200) {
+          const j = await r.json();
+          if (j.admin_key) adminKeys[vKey(p.id)] = j.admin_key;
+        } else if (r.status === 409) {
+          // already exists
+        } else if (r.status === 429) {
+          voteRateLimitUntil = Date.now() + 15000;
+          break;
+        }
+      } catch (e) { /* hit auto-creates if missing */ }
+      await sleep(380);
+    }
+    if (Object.keys(adminKeys).length) {
+      try {
+        const all = JSON.parse(localStorage.getItem('mvp_vote_admin_keys_v1') || '{}');
+        all[ns] = adminKeys;
+        localStorage.setItem('mvp_vote_admin_keys_v1', JSON.stringify(all));
+      } catch (e) {}
+    }
+  }
+
+  async function fetchVoteCounts(force) {
+    if (!state.voteNs) return false;
+    if (votes.loading) return false;
+    if (!force && Date.now() < voteRateLimitUntil) return false;
+    const ns = state.voteNs;
+    const targets = state.players.map(p => ({ id: p.id, key: vKey(p.id) }));
+    votes.loading = true;
+    let failed = 0, rateLimited = false;
+    const nextCounts = (votes.ns === ns) ? Object.assign({}, votes.counts) : {};
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        if (ns !== state.voteNs) break;
+        const t = targets[i];
+        try {
+          const r = await abacusFetch(`${VOTE_API}/get/${encodeURIComponent(ns)}/${encodeURIComponent(t.key)}`);
+          if (r.status === 404) nextCounts[t.id] = 0;
+          else if (r.status === 429) {
+            rateLimited = true;
+            voteRateLimitUntil = Date.now() + 12000;
+            failed++;
+            break;
+          } else if (r.ok) {
+            const j = await r.json();
+            nextCounts[t.id] = Math.max(0, parseInt(j.value, 10) || 0);
+          } else failed++;
+        } catch (e) { failed++; }
+        if (i < targets.length - 1) await sleep(210);
+      }
+      if (ns !== state.voteNs) return false;
+      votes.ns = ns;
+      votes.counts = nextCounts;
+      votes.fetchedAt = Date.now();
+      votes.online = failed < targets.length;
+      votePollDelay = rateLimited ? Math.min(30000, votePollDelay * 2) : (state.voteOpen ? 5000 : 20000);
+      applyVoteOdds();
+      render();
+      return true;
+    } finally {
+      votes.loading = false;
+    }
+  }
+
+  function scheduleVoteLoop() {
+    clearTimeout(votePollTimer);
+    votePollTimer = setTimeout(async () => {
+      if (!document.hidden) await fetchVoteCounts(false);
+      scheduleVoteLoop();
+    }, votePollDelay);
+  }
+
+  async function castVote(pid) {
+    if (!state.voteOpen || !state.voteNs) { toast('当前投票未开放'); return; }
+    if (voteInFlight) return;
+    const p = state.players.find(x => x.id === pid);
+    if (!p) return;
+    const onePer = state.voteMaxOnePerDevice !== false;
+    const myMap = myVotesForRound();
+    const myTotal = Object.keys(myMap).reduce((a, k) => a + (myMap[k] || 0), 0);
+    if (onePer && myTotal >= 1) { toast('每台设备本轮限投 1 票，你已投过啦'); return; }
+
+    voteInFlight = true;
+    setMyVoteForRound(pid, 1);
+    if (votes.ns !== state.voteNs) votes.ns = state.voteNs;
+    votes.counts[pid] = (votes.counts[pid] || 0) + 1;
+    applyVoteOdds();
+    render();
+    try {
+      const r = await abacusFetch(`${VOTE_API}/hit/${encodeURIComponent(state.voteNs)}/${encodeURIComponent(vKey(pid))}`);
+      if (r.status === 429) {
+        voteRateLimitUntil = Date.now() + 10000;
+        throw new Error('投票太密集，请 10 秒后重试');
+      }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      votes.counts[pid] = Math.max(0, parseInt(j.value, 10) || votes.counts[pid]);
+      votes.fetchedAt = Date.now();
+      applyVoteOdds();
+      render();
+      toast(`已投给 ${p.name}，人气赔率已更新！`);
+      setTimeout(() => { fetchVoteCounts(true); }, 1800);
+    } catch (err) {
+      setMyVoteForRound(pid, -1);
+      votes.counts[pid] = Math.max(0, (votes.counts[pid] || 1) - 1);
+      applyVoteOdds();
+      render();
+      toast(err.message || '投票提交失败，请稍后重试');
+    } finally {
+      voteInFlight = false;
+    }
+  }
+
+  function publishNow() {
+    if (!isAdmin) return;
+    dirty = true;
+    clearTimeout(pushTimer);
+    pushCloud();
+  }
+
+  function renderVotePanel() {
+    const el = document.getElementById('votePanel');
+    if (!el) return;
+    const countsReady = state.voteNs && votes.ns === state.voteNs;
+    const totalVotes = state.players.reduce((a, x) => a + (countsReady ? (votes.counts[x.id] || 0) : 0), 0);
+    const myMap = myVotesForRound();
+    const myTotal = Object.keys(myMap).reduce((a, k) => a + (myMap[k] || 0), 0);
+    const sig = JSON.stringify({
+      adm: isAdmin, vo: state.voteOpen, vns: state.voteNs, vbk: state.voteBaked, vl: state.voteLabel,
+      vp: state.votePrior, vs: state.voteSens, one: state.voteMaxOnePerDevice,
+      on: votes.online, ft: votes.fetchedAt ? Math.floor(votes.fetchedAt / 5000) : 0, ld: votes.loading,
+      my: myMap, cnt: state.players.map(p => [p.id, p.name, countsReady ? (votes.counts[p.id] || 0) : 0])
+    });
+    if (sig === lastVotePanelSig) return;
+    lastVotePanelSig = sig;
+
+    const ctrlInputs = isAdmin ? `
+      <div class="vote-ctrl-row">
+        <label>平滑底票 <input type="number" id="vpPrior" min="0.5" max="100" step="1" value="${state.votePrior}"></label>
+        <label>灵敏度 <input type="number" id="vpSens" min="0" max="2" step="0.1" value="${state.voteSens}"></label>
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="vpOnePer" style="width:auto;accent-color:var(--gold)" ${state.voteMaxOnePerDevice !== false ? 'checked' : ''}> 每台设备限投 1 票</label>
+        <span style="color:var(--muted)">（底票越大越抗刷，灵敏度 0 为不随票变）</span>
+      </div>` : '';
+
+    if (!state.voteNs && !isAdmin) {
+      el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:2px 2px">
+        <div style="font-size:13px;color:var(--muted)">🗳 <b style="color:var(--text)">大众投票</b>：当前暂未开放投票，赔率由庄主基准盘统一发布，访客不可改价。</div>
+        <span class="tag tag-gold">等待开盘</span></div>`;
+      return;
+    }
+
+    let tallyHtml = '';
+    if (state.voteNs) {
+      const rows = state.players.map(p => ({ p, v: countsReady ? (votes.counts[p.id] || 0) : 0 }))
+        .sort((a, b) => b.v - a.v || a.p.odds - b.p.odds);
+      tallyHtml = `<div class="vote-tally">` + rows.map(({ p, v }) => {
+        const sh = totalVotes > 0 ? (v / totalVotes * 100).toFixed(1) : '0.0';
+        return `<div class="vote-tally-item"><b>${esc(p.name)}</b>　${v} 票 <span style="color:var(--muted)">(${sh}%)</span> · 赔率 <b style="color:var(--gold)">${fmtOdds(p.odds)}</b></div>`;
+      }).join('') + `</div>`;
+    }
+
+    if (!isAdmin) {
+      const myPlayer = state.players.find(p => myMap[p.id]);
+      el.innerHTML = `
+        <div class="sec-head" style="margin-bottom:4px">
+          <h3>🗳 大众人气投票 <span class="tag ${state.voteOpen ? 'tag-green' : 'tag-gold'}">${state.voteOpen ? '进行中' : '已结束'}</span></h3>
+          <span style="font-size:12px;color:var(--muted)">${esc(state.voteLabel || '')} · 共 ${totalVotes} 票 · ${votes.online ? '更新于 ' + fmtClock(votes.fetchedAt) : '计票连接中…'}</span>
+        </div>
+        ${state.voteOpen ? `<div style="font-size:12.5px;color:var(--muted);margin-top:8px">
+          规则：${state.voteMaxOnePerDevice !== false ? '每台设备本轮限投 1 票' : '可自由投票'}；票越多当前赔率越低。${state.voteMaxOnePerDevice !== false ? (myTotal >= 1 ? `你已投给 <b style="color:var(--gold)">${esc(myPlayer ? myPlayer.name : '该选手')}</b>。` : '你本轮还未投票，点选手卡片下方「投 TA 一票」。') : ''}
+        </div>` : `<div style="font-size:12.5px;color:var(--muted);margin-top:8px">${state.voteBaked ? '本轮投票结果已固化为新基准赔率。' : '本轮投票已截止，当前赔率为最终人气定格。'}</div>`}
+        ${tallyHtml}`;
+      return;
+    }
+
+    const adminBtns = !state.voteNs
+      ? `<button class="btn btn-gold" data-vact="open">🗳 以当前基准赔率开放大众投票</button>`
+      : (state.voteOpen
+        ? `<button class="btn btn-gold" data-vact="close">关闭投票（保留人气赔率）</button>
+           <button class="btn btn-green" data-vact="bake">固化当前赔率为新基准并关投票</button>
+           <button class="btn" data-vact="open">重开新轮（清零票数）</button>`
+        : `<button class="btn btn-gold" data-vact="open">开启新一轮投票（清零票数）</button>
+           ${!state.voteBaked ? `<button class="btn btn-green" data-vact="bake">固化最终人气赔率为新基准</button>` : ''}`);
+
+    el.innerHTML = `
+      <div class="sec-head" style="margin-bottom:4px">
+        <h3>🗳 大众投票控制台 ${state.voteNs ? `<span class="tag ${state.voteOpen ? 'tag-green' : 'tag-gold'}">${state.voteOpen ? '开放中' : '已关闭'}</span>` : '<span class="tag tag-blue">未开盘</span>'}</h3>
+        ${state.voteNs ? `<span style="font-size:12px;color:var(--muted)">${esc(state.voteLabel)} · 共 ${totalVotes} 票 · ${votes.online ? '计票同步于 ' + fmtClock(votes.fetchedAt) : '计票拉取中…'}</span>` : ''}
+      </div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.7;margin-top:6px">
+        ${state.voteNs ? `本轮基准赔率已锁定在云端，访客赔率由净赔率弹性公式（赔率随人气热度自动下调，0票=基准赔率）实时计算，每 5 秒刷新，访客不能改价。` : `设定好下方基准赔率后一键开放投票；也可以直接把基准赔率发给 Kimi，由 Kimi 用脚本一键开盘。`}
+      </div>
+      ${ctrlInputs}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${adminBtns}</div>
+      ${tallyHtml}`;
+  }
+
+  document.getElementById('votePanel').addEventListener('click', e => {
+    const vact = e.target.closest('[data-vact]');
+    if (!vact) return;
+    if (!isAdmin) return;
+    const act = vact.dataset.vact;
+    if (act === 'open') {
+      openModal('开放大众投票（新一轮）', `
+        <p style="font-size:13px;color:var(--muted);margin-top:0">将以各选手当前<b>基准赔率</b>开盘并生成全新零票计数器（线上当前票数清零重计）。开放后访客约 30 秒同步配置，投票后赔率实时按票数更新。</p>
+        <div class="field"><label>本轮名称（展示给访客）</label><input type="text" id="voteRoundLabel" value="${esc('第' + ((state.voteSeq || 0) + 1) + '轮人气投票')}" maxlength="30"></div>
+      `, [
+        { label: '取消', cls: 'btn' },
+        { label: '确认开放投票', cls: 'btn-gold', onClick: () => {
+          const lbl = (document.getElementById('voteRoundLabel').value || '').trim() || ('第' + ((state.voteSeq || 0) + 1) + '轮人气投票');
+          setTimeout(() => startVoteRound(lbl), 30);
+          return true;
+        } }
+      ]);
+    } else if (act === 'close') {
+      openModal('关闭本轮投票', `<p>关闭后访客不能再投，赔率保留在当前最终人气水平（若需把结果变成新基准，请用「固化当前赔率为新基准」）。</p>`, [
+        { label: '取消', cls: 'btn' },
+        { label: '确认关闭投票', cls: 'btn-gold', onClick: () => { setTimeout(closeVoteRound, 30); return true; } }
+      ]);
+    } else if (act === 'bake') {
+      openModal('固化当前人气赔率为新基准', `<p>将把当前投票算出的实时赔率写入各选手<b>基准赔率</b>并关闭本轮投票，此后赔率稳定显示为该结果（不再二次受本轮票数影响）。</p>`, [
+        { label: '取消', cls: 'btn' },
+        { label: '确认固化并发布', cls: 'btn-gold', onClick: () => { setTimeout(bakeVoteOdds, 30); return true; } }
+      ]);
+    }
+  });
+
+  document.getElementById('votePanel').addEventListener('change', e => {
+    if (!isAdmin) return;
+    if (e.target.id === 'vpPrior') { state.votePrior = Math.max(0.5, parseFloat(e.target.value) || 5); applyVoteOdds(); mutateShared('修改投票平滑底票'); lastVotePanelSig = ''; renderVotePanel(); }
+    else if (e.target.id === 'vpSens') { state.voteSens = Math.max(0, Math.min(3, isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0.5)); applyVoteOdds(); mutateShared('修改投票灵敏度'); lastVotePanelSig = ''; renderVotePanel(); }
+    else if (e.target.id === 'vpOnePer') { state.voteMaxOnePerDevice = !!e.target.checked; mutateShared('修改投票限投规则'); lastVotePanelSig = ''; renderVotePanel(); }
+  });
+
+  async function startVoteRound(label) {
+    if (!isAdmin || voteInFlight) return;
+    voteInFlight = true;
+    const ns = newVoteNs();
+    try {
+      setSyncStatus('🔄 正在创建投票计数器…', '#60a5fa');
+      await ensureVoteCounters(ns);
+      votes = { ns: '', counts: {}, fetchedAt: 0, online: true, loading: false };
+      state.voteNs = ns;
+      state.voteOpen = true;
+      state.voteBaked = false;
+      state.voteSeq = (state.voteSeq || 0) + 1;
+      state.voteLabel = label || ('第' + state.voteSeq + '轮人气投票');
+      state.voteStartedAt = Date.now();
+      state.voteClosedAt = 0;
+      state.players.forEach(p => { p.baseOdds = baseOddsOf(p); });
+      applyVoteOdds();
+      mutateShared('开放大众投票：' + state.voteLabel);
+      publishNow();
+      await fetchVoteCounts(true);
+      toast(`已开放「${state.voteLabel}」，基准赔率与投票选项同步中`);
+    } catch (err) {
+      toast(err.message || '开放投票失败');
+    } finally {
+      voteInFlight = false;
+    }
+  }
+
+  async function closeVoteRound() {
+    if (!isAdmin || voteInFlight) return;
+    voteInFlight = true;
+    try {
+      await fetchVoteCounts(true);
+      applyVoteOdds();
+      state.voteOpen = false;
+      state.voteClosedAt = Date.now();
+      mutateShared('关闭本轮投票（保留人气赔率）');
+      publishNow();
+      toast('投票已关闭并发布线上');
+    } finally { voteInFlight = false; }
+  }
+
+  async function bakeVoteOdds() {
+    if (!isAdmin || voteInFlight) return;
+    voteInFlight = true;
+    try {
+      await fetchVoteCounts(true);
+      applyVoteOdds();
+      state.players.forEach(p => { p.baseOdds = p.odds; });
+      state.voteBaked = true;
+      state.voteOpen = false;
+      state.voteClosedAt = Date.now();
+      applyVoteOdds();
+      mutateShared('将人气赔率固化为新基准赔率并关闭投票');
+      publishNow();
+      toast('已把当前人气赔率固化为新基准并同步线上');
+    } finally { voteInFlight = false; }
+  }
+
   document.getElementById('btnAdminAuth').addEventListener('click', openAdminModal);
-  document.getElementById('syncStatusBtn').addEventListener('click', () => { if (isAdmin && dirty) pushCloud(); else pullCloud(true); });
+  document.getElementById('syncStatusBtn').addEventListener('click', () => { if (isAdmin && dirty) pushCloud(); else { pullCloud(true); fetchVoteCounts(true); } });
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-  document.addEventListener('visibilitychange', () => { pullCloud(false); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pullCloud(false); fetchVoteCounts(true); } });
 
   saveLocal();
+  applyVoteOdds();
   render();
-  pullCloud(false);
+  pullCloud(false).then(() => { if (state.voteNs) fetchVoteCounts(true); });
+  if (state.voteNs) fetchVoteCounts(true);
   if (isAdmin) setSyncStatus('☁️ 庄台模式已连接', '#34d399');
   setInterval(() => { pullCloud(false); }, 12000);
+  scheduleVoteLoop();
 })();
 </script>
 </body>
