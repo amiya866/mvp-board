@@ -526,8 +526,8 @@
     voteSeq: 0,
     voteStartedAt: 0,
     voteClosedAt: 0,
-    votePrior: 5,
-    voteSens: 0.5,
+    votePrior: 8,
+    voteSens: 1,
     voteMaxOnePerDevice: true,
     players: [
       { id: 'p1', name: '天神', odds: 1.3, baseOdds: 1.3, mvp: 1 },
@@ -630,8 +630,8 @@
     state.voteSeq = c.voteSeq || 0;
     state.voteStartedAt = c.voteStartedAt || 0;
     state.voteClosedAt = c.voteClosedAt || 0;
-    state.votePrior = c.votePrior != null ? c.votePrior : 5;
-    state.voteSens = c.voteSens != null ? c.voteSens : 0.5;
+    state.votePrior = c.votePrior != null ? c.votePrior : 8;
+    state.voteSens = c.voteSens != null ? c.voteSens : 1;
     state.voteMaxOnePerDevice = c.voteMaxOnePerDevice !== false;
     if (state.voteNs !== oldNs) {
       votes = { ns: '', counts: {}, fetchedAt: 0, online: true, loading: false };
@@ -1582,24 +1582,40 @@
   }
 
   function calcOddsForBases(bases, ids, counts, prior, sens, step, mode) {
-    const priorN = (prior == null || prior === '' || !isFinite(Number(prior))) ? 5 : Math.max(0.5, Number(prior));
-    const sensN = (sens == null || sens === '' || !isFinite(Number(sens))) ? 0.5 : Math.max(0, Math.min(3, Number(sens)));
+    const kBase = (prior == null || prior === '' || !isFinite(Number(prior))) ? 8 : Math.max(0, Number(prior));
+    const sensN = (sens == null || sens === '' || !isFinite(Number(sens))) ? 1 : Math.max(0.2, Math.min(4, Number(sens)));
     const st = Number(step) > 0 ? Number(step) : 0.05;
-    const minO = mode === 'net' ? 0.02 : 1.05;
-    const maxO = mode === 'net' ? 199 : 200;
-    let totalVotes = 0;
-    ids.forEach(id => { totalVotes += Math.max(0, Number(counts && counts[id]) || 0); });
-    const n = Math.max(1, ids.length);
-    const avgV = totalVotes / n;
+    const minDecO = 1.05, maxDecO = 50;
+    const minO = mode === 'net' ? (minDecO - 1) : minDecO;
+    const maxO = mode === 'net' ? (maxDecO - 1) : maxDecO;
     const toDec = o => mode === 'net' ? 1 + o : o;
     const fromDec = d => mode === 'net' ? d - 1 : d;
+
+    let S = 0, totalVotes = 0;
+    const q = {};
+    ids.forEach(id => {
+      const rawB = Number(bases[id]);
+      const b = (isFinite(rawB) && rawB >= (mode === 'net' ? 0.01 : 1.01)) ? rawB : (mode === 'net' ? 4 : 5);
+      q[id] = 1 / toDec(b);
+      S += q[id];
+      totalVotes += Math.max(0, Number(counts && counts[id]) || 0);
+    });
+    const n = Math.max(1, ids.length);
+    const a = totalVotes > 0 ? (totalVotes / (totalVotes + kBase)) : 0;
+    const vs = {};
+    let sumVsPow = 0;
+    ids.forEach(id => {
+      const v = Math.max(0, Number(counts && counts[id]) || 0);
+      const baseShare = totalVotes > 0 ? (v / totalVotes) : (1 / n);
+      vs[id] = Math.pow(baseShare, sensN);
+      sumVsPow += vs[id];
+    });
     const out = {};
     ids.forEach(id => {
-      const b = Number(bases[id]) >= 1.01 ? Number(bases[id]) : 1.5;
-      const v = Math.max(0, Number(counts && counts[id]) || 0);
-      const heat = (v + priorN) / (avgV + priorN);
-      const adjDec = 1 + (toDec(b) - 1) / Math.pow(heat, sensN);
-      let o = fromDec(adjDec);
+      const vShare = (sumVsPow > 0) ? (vs[id] / sumVsPow) : (1 / n);
+      const p = Math.max(1e-9, (1 - a) * (q[id] / S) + a * vShare);
+      const decO = 1 / (p * S);
+      let o = fromDec(decO);
       o = Math.min(maxO, Math.max(minO, o));
       o = Math.round(Math.round(o / st) * st * 100) / 100;
       o = Math.max(minO, Math.min(maxO, o));
@@ -1777,10 +1793,10 @@
 
     const ctrlInputs = isAdmin ? `
       <div class="vote-ctrl-row">
-        <label>平滑底票 <input type="number" id="vpPrior" min="0.5" max="100" step="1" value="${state.votePrior}"></label>
-        <label>灵敏度 <input type="number" id="vpSens" min="0" max="2" step="0.1" value="${state.voteSens}"></label>
+        <label>基准权重票K <input type="number" id="vpPrior" min="0" max="100" step="1" value="${state.votePrior}"></label>
+        <label>人气强度 <input type="number" id="vpSens" min="0.2" max="4" step="0.1" value="${state.voteSens}"></label>
         <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="vpOnePer" style="width:auto;accent-color:var(--gold)" ${state.voteMaxOnePerDevice !== false ? 'checked' : ''}> 每台设备限投 1 票</label>
-        <span style="color:var(--muted)">（底票越大越抗刷，灵敏度 0 为不随票变）</span>
+        <span style="color:var(--muted)">（K 越小越跟票走，0票=基准赔率；人气强度 1=按票数占比标准对应）</span>
       </div>` : '';
 
     if (!state.voteNs && !isAdmin) {
@@ -1829,7 +1845,7 @@
         ${state.voteNs ? `<span style="font-size:12px;color:var(--muted)">${esc(state.voteLabel)} · 共 ${totalVotes} 票 · ${votes.online ? '计票同步于 ' + fmtClock(votes.fetchedAt) : '计票拉取中…'}</span>` : ''}
       </div>
       <div style="font-size:12px;color:var(--muted);line-height:1.7;margin-top:6px">
-        ${state.voteNs ? `本轮基准赔率已锁定在云端，访客赔率由净赔率弹性公式（赔率随人气热度自动下调，0票=基准赔率）实时计算，每 5 秒刷新，访客不能改价。` : `设定好下方基准赔率后一键开放投票；也可以直接把基准赔率发给 Kimi，由 Kimi 用脚本一键开盘。`}
+        ${state.voteNs ? `赔率随票数占比实时修正：投票权重 = 总票数 ÷ (总票数 + 基准权重K)，0票=基准赔率，票越多越贴近人气占比对应赔率。每 5 秒刷新，访客不能改价。` : `设定好下方基准赔率后一键开放投票；也可以直接把基准赔率发给 Kimi，由 Kimi 用脚本一键开盘。`}
       </div>
       ${ctrlInputs}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${adminBtns}</div>
@@ -1868,8 +1884,8 @@
 
   document.getElementById('votePanel').addEventListener('change', e => {
     if (!isAdmin) return;
-    if (e.target.id === 'vpPrior') { state.votePrior = Math.max(0.5, parseFloat(e.target.value) || 5); applyVoteOdds(); mutateShared('修改投票平滑底票'); lastVotePanelSig = ''; renderVotePanel(); }
-    else if (e.target.id === 'vpSens') { state.voteSens = Math.max(0, Math.min(3, isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0.5)); applyVoteOdds(); mutateShared('修改投票灵敏度'); lastVotePanelSig = ''; renderVotePanel(); }
+    if (e.target.id === 'vpPrior') { state.votePrior = Math.max(0, isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 8); applyVoteOdds(); mutateShared('修改投票平滑底票'); lastVotePanelSig = ''; renderVotePanel(); }
+    else if (e.target.id === 'vpSens') { state.voteSens = Math.max(0.2, Math.min(4, isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 1)); applyVoteOdds(); mutateShared('修改投票灵敏度'); lastVotePanelSig = ''; renderVotePanel(); }
     else if (e.target.id === 'vpOnePer') { state.voteMaxOnePerDevice = !!e.target.checked; mutateShared('修改投票限投规则'); lastVotePanelSig = ''; renderVotePanel(); }
   });
 
